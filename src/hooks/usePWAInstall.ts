@@ -9,6 +9,9 @@ export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [isMac, setIsMac] = useState(false);
+  const [isSafari, setIsSafari] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
@@ -18,14 +21,21 @@ export function usePWAInstall() {
     setIsInstalled(isStandalone);
 
     const ua = window.navigator.userAgent.toLowerCase();
-    const ios = /iphone|ipad|ipod/.test(ua);
+    const iPadOS =
+      /macintosh/.test(ua) &&
+      typeof navigator.maxTouchPoints === 'number' &&
+      navigator.maxTouchPoints > 1;
+    const ios = /iphone|ipad|ipod/.test(ua) || iPadOS;
     const android = /android/.test(ua);
+    const mac = /macintosh|mac os x/.test(ua) && !iPadOS;
+    const safari = /safari/.test(ua) && !/chrome|chromium|crios|edg|opr|android/.test(ua);
     const mobile = ios || android;
-    setIsIOS(ios);
-    setIsMobile(mobile);
 
-    // On laptop/desktop, keep the experience strictly as a standard web page
-    if (!mobile) return;
+    setIsIOS(ios);
+    setIsAndroid(android);
+    setIsMac(mac);
+    setIsSafari(safari);
+    setIsMobile(mobile);
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -62,6 +72,9 @@ export function usePWAInstall() {
     isInstallable: Boolean(deferredPrompt),
     isInstalled,
     isIOS,
+    isAndroid,
+    isMac,
+    isSafari,
     isMobile,
     install,
   };
