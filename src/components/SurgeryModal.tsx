@@ -11,10 +11,13 @@ import {
 } from 'lucide-react';
 import {
   PROCEDURE_TYPES,
+  SURGEON_COLORS,
+  SURGEON_COLOR_KEYS,
   SURGERY_STATUSES,
   type ClinicSettings,
   type ProcedureType,
   type Surgeon,
+  type SurgeonColorKey,
   type Surgery,
   type SurgeryStatus,
 } from '../types/clinic';
@@ -51,6 +54,7 @@ export interface SurgeryFormPayload {
   procedureType: ProcedureType;
   procedureOther: string;
   status: SurgeryStatus;
+  cardColor: SurgeonColorKey | '';
   graftCount: number;
   ratePerGraft: number;
   totalCharges: number;
@@ -121,6 +125,7 @@ export function SurgeryModal({
   const [procedureType, setProcedureType] = useState<ProcedureType>('FUE (Head / Scalp)');
   const [procedureOther, setProcedureOther] = useState('');
   const [status, setStatus] = useState<SurgeryStatus>('Scheduled');
+  const [cardColor, setCardColor] = useState<SurgeonColorKey | ''>('');
 
   const [graftCount, setGraftCount] = useState('0');
   const [remarks, setRemarks] = useState('');
@@ -158,6 +163,7 @@ export function SurgeryModal({
       setProcedureType(editingSurgery.procedureType);
       setProcedureOther(editingSurgery.procedureOther);
       setStatus(editingSurgery.status);
+      setCardColor(editingSurgery.cardColor || '');
       setGraftCount(String(editingSurgery.graftCount));
       setRemarks(editingSurgery.remarks);
     } else {
@@ -184,6 +190,7 @@ export function SurgeryModal({
       setProcedureType('FUE (Head / Scalp)');
       setProcedureOther('');
       setStatus('Scheduled');
+      setCardColor('');
       setGraftCount('2500');
       setRemarks('');
     }
@@ -320,6 +327,7 @@ export function SurgeryModal({
       procedureType,
       procedureOther: procedureType === 'Other' ? procedureOther.trim().slice(0, LIMITS.procedureOtherMax) : '',
       status,
+      cardColor,
       graftCount: Math.max(0, Math.round(parsedGrafts)),
       ratePerGraft: 0,
       totalCharges: 0,
@@ -865,11 +873,56 @@ export function SurgeryModal({
             </div>
           </section>
 
-          {/* Section 3: Remarks / Special Instructions */}
-          <section>
-            <h3 className="font-display text-sm font-semibold text-[#181E2E] pb-2 border-b border-[#EDF0F4]">
-              3. Remarks & Special Instructions
-            </h3>
+          {/* Section 3: Appointment Color & Remarks */}
+          <section className="space-y-5">
+            <div>
+              <h3 className="font-display text-sm font-semibold text-[#181E2E] pb-2 border-b border-[#EDF0F4]">
+                3. Appointment Slot Color
+              </h3>
+              <p className="mt-2 text-xs text-[#586276]">
+                Choose the color for this appointment slot on the calendar, or leave on Auto to match the surgeon.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  disabled={isReadOnly}
+                  onClick={() => setCardColor('')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors disabled:opacity-60 ${
+                    cardColor === ''
+                      ? 'border-[#1E2677] bg-[#EEF1FC] text-[#1E2677]'
+                      : 'border-[#D5DBE5] bg-white text-[#525E76] hover:bg-[#F6F7F9]'
+                  }`}
+                >
+                  Auto (Surgeon)
+                </button>
+                {SURGEON_COLOR_KEYS.map((ck) => {
+                  const pal = SURGEON_COLORS[ck];
+                  const active = cardColor === ck;
+                  return (
+                    <button
+                      key={ck}
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={() => setCardColor(ck)}
+                      title={pal.label}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg border transition-colors disabled:opacity-60 ${
+                        active
+                          ? 'border-[#1E2677] bg-[#EEF1FC] text-[#181E2E] font-semibold'
+                          : 'border-[#D5DBE5] bg-white text-[#525E76] hover:bg-[#F6F7F9]'
+                      }`}
+                    >
+                      <span className={`w-3.5 h-3.5 rounded-[4px] shrink-0 ${pal.swatch}`} />
+                      <span>{pal.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="font-display text-sm font-semibold text-[#181E2E] pb-2 border-b border-[#EDF0F4]">
+                4. Remarks & Special Instructions
+              </h3>
             <div className="mt-3">
               <textarea
                 rows={4}
@@ -886,6 +939,7 @@ export function SurgeryModal({
                   {remarks.length}/{LIMITS.remarksMax}
                 </span>
               </div>
+            </div>
             </div>
           </section>
         </form>

@@ -102,7 +102,7 @@ service cloud.firestore {
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
         && d.kind in ['surgeon', 'assistant', 'both']
-        && d.colorKey in ['indigo', 'teal', 'slate', 'amber', 'plum', 'sky']
+        && d.colorKey in ['indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white']
         && d.active is bool
         && d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128
         && d.createdAt is timestamp
@@ -183,6 +183,7 @@ service cloud.firestore {
           'procedureType',
           'procedureOther',
           'status',
+          'cardColor',
           'graftCount',
           'ratePerGraft',
           'totalCharges',
@@ -196,6 +197,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && (!('caseId' in d) || (d.caseId is string && d.caseId.size() >= 4 && d.caseId.size() <= 24 && d.caseId.matches('^HTI-[A-Z0-9\\-]+$')))
+        && (!('cardColor' in d) || d.cardColor in ['', 'indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white'])
         && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && d.patientName is string && d.patientName.size() >= 1 && d.patientName.size() <= 140
         && d.patientPhone is string && d.patientPhone.size() >= 7 && d.patientPhone.size() <= 20 && d.patientPhone.matches('^\\+[0-9]{6,18}$')
@@ -267,8 +269,10 @@ service cloud.firestore {
           'surgeonName',
           'procedureType',
           'status',
+          'cardColor',
           'updatedAt'
         ])
+        && (!('cardColor' in d) || d.cardColor in ['', 'indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white'])
         && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && d.startTime is string && d.startTime.size() == 5 && d.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
         && d.durationMinutes is number && d.durationMinutes >= 30 && d.durationMinutes <= 960
@@ -339,11 +343,13 @@ service cloud.firestore {
       allow update: if hasVerifiedEmail()
         && isValidId(surgeonId)
         && isValidSurgeon(incoming())
-        && isAdmin()
         && incoming().createdByUid == existing().createdByUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'kind', 'colorKey', 'active', 'updatedAt']);
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'kind', 'colorKey', 'active', 'updatedAt']))
+          || (isAuthorizedEditor() && incoming().diff(existing()).affectedKeys().hasOnly(['colorKey', 'updatedAt']))
+        );
       allow delete: if hasVerifiedEmail() && isValidId(surgeonId) && isAdmin();
     }
 
@@ -383,6 +389,7 @@ service cloud.firestore {
           'procedureType',
           'procedureOther',
           'status',
+          'cardColor',
           'graftCount',
           'ratePerGraft',
           'totalCharges',
@@ -416,6 +423,7 @@ service cloud.firestore {
           'surgeonName',
           'procedureType',
           'status',
+          'cardColor',
           'updatedAt'
         ])
         && isAuthorizedEditor();

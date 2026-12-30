@@ -50,6 +50,7 @@ import {
   DEFAULT_CLINIC_DOCTORS,
   DEFAULT_CLINIC_SETTINGS,
   SURGEON_COLORS,
+  SURGEON_COLOR_KEYS,
   type AppSection,
   type CalendarMode,
   type ClinicSettings,
@@ -233,6 +234,7 @@ function slotToCalendarEntry(slot: PublicSlot): Surgery {
     procedureType: slot.procedureType,
     procedureOther: '',
     status: slot.status,
+    cardColor: slot.cardColor || '',
     patientName: 'Booked Slot',
     patientPhone: '',
     patientPhoneCountry: 'PK',
@@ -283,6 +285,15 @@ function ClinicApp() {
   const [addingSample, setAddingSample] = useState(false);
   const demoSeedAttemptedRef = useRef(false);
   const [demoDismissedState, setDemoDismissedState] = useState<boolean>(() => isDemoDismissed());
+  const [legendColorPickerId, setLegendColorPickerId] = useState<string | null>(null);
+  const [doctorColorOverrides, setDoctorColorOverrides] = useState<Record<string, SurgeonColorKey>>(() => {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage.getItem('hti-doctor-color-overrides') : null;
+      return raw ? (JSON.parse(raw) as Record<string, SurgeonColorKey>) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -703,11 +714,15 @@ function ClinicApp() {
       (d) => !existingNames.has(d.name.trim().toLowerCase())
     ).map((d) => ({
       ...d,
+      colorKey: doctorColorOverrides[d.id] || d.colorKey,
       active: true,
       createdByUid: 'default',
     }));
-    return [...surgeons, ...defaults];
-  }, [surgeons]);
+    const saved = surgeons.map((s) =>
+      s.colorKey ? s : { ...s, colorKey: doctorColorOverrides[s.id] || 'indigo' }
+    );
+    return [...saved, ...defaults];
+  }, [surgeons, doctorColorOverrides]);
 
   const missingDefaultDoctors = useMemo(() => {
     const existingNames = new Set(surgeons.map((s) => s.name.trim().toLowerCase()));
@@ -802,6 +817,7 @@ function ClinicApp() {
         surgeonName: payload.surgeonName,
         procedureType: payload.procedureType,
         status: payload.status,
+        cardColor: payload.cardColor || '',
         updatedAt: serverTimestamp(),
       };
 
@@ -883,6 +899,7 @@ function ClinicApp() {
         surgeonName: surgery.surgeonName,
         procedureType: surgery.procedureType,
         status: nextStatus,
+        cardColor: surgery.cardColor || '',
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
@@ -1050,6 +1067,43 @@ function ClinicApp() {
       showToast(`Added ${payload.name}`);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'surgeons');
+    }
+  };
+
+  const handleChangeSurgeonColor = async (surgeon: Surgeon, colorKey: SurgeonColorKey) => {
+    if (!canEdit || !user) return;
+    setDoctorColorOverrides((prev) => {
+      const next = { ...prev, [surgeon.id]: colorKey };
+      try {
+        window.localStorage.setItem('hti-doctor-color-overrides', JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+
+    const existsInDb = surgeons.some((s) => s.id === surgeon.id);
+    try {
+      if (existsInDb) {
+        await updateDoc(doc(db, 'surgeons', surgeon.id), {
+          colorKey,
+          updatedAt: serverTimestamp(),
+        });
+      } else if (isAdmin) {
+        await setDoc(doc(db, 'surgeons', surgeon.id), {
+          name: surgeon.name,
+          title: surgeon.title || 'Surgeon',
+          kind: surgeon.kind || 'both',
+          colorKey,
+          active: true,
+          createdByUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      showToast(`${surgeon.name}: ${SURGEON_COLORS[colorKey].label}`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `surgeons/${surgeon.id}`);
     }
   };
 
@@ -1506,38 +1560,91 @@ function ClinicApp() {
               </div>
             </div>
 
-            {/* Clean Unboxed Doctor Color Legend with Appointment Counts */}
+            {/* Clean Unboxed Doctor Color Legend with Appointment Counts & Color Picker for Admin/Editor */}
             {effectiveSurgeons.some((s) => s.active) && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-[#525E76]">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs text-[#525E76]">
                 {effectiveSurgeons
                   .filter((s) => s.active)
                   .map((s) => {
                     const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
                     const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
                     const isSelected = calendarSurgeonFilter === s.name;
+                    const pickerOpen = legendColorPickerId === s.id;
                     return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() =>
-                          setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
-                        }
-                        className={`inline-flex items-center gap-1.5 transition-opacity hover:text-[#1E2677] whitespace-nowrap ${
-                          calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
-                        }`}
-                      >
-                        <span className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${palette.swatch}`} />
-                        <span className={isSelected ? 'font-semibold text-[#1E2677]' : 'text-[#334155]'}>
-                          {s.name}{' '}
-                          <span
-                            className={`font-mono tabular-nums font-semibold ${
-                              count > 0 ? 'text-[#1E2677]' : 'text-[#738099]'
-                            }`}
-                          >
-                            ({count})
+                      <div key={s.id} className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
+                        {canEdit ? (
+                          <button
+                            type="button"
+                            onClick={() => setLegendColorPickerId((prev) => (prev === s.id ? null : s.id))}
+                            className={`w-3.5 h-3.5 rounded-[4px] shrink-0 transition-transform hover:scale-110 ${palette.swatch}`}
+                            title={`Change color (${palette.label})`}
+                            aria-label={`Change color for ${s.name}`}
+                          />
+                        ) : (
+                          <span className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${palette.swatch}`} />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
+                          }
+                          className={`inline-flex items-center gap-1 transition-opacity hover:text-[#1E2677] whitespace-nowrap ${
+                            calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
+                          }`}
+                        >
+                          <span className={isSelected ? 'font-semibold text-[#1E2677]' : 'text-[#334155]'}>
+                            {s.name}{' '}
+                            <span
+                              className={`font-mono tabular-nums font-semibold ${
+                                count > 0 ? 'text-[#1E2677]' : 'text-[#738099]'
+                              }`}
+                            >
+                              ({count})
+                            </span>
                           </span>
-                        </span>
-                      </button>
+                        </button>
+
+                        {canEdit && pickerOpen && (
+                          <div className="absolute left-0 top-full mt-2 z-40 bg-white border border-[#D2D9EC] rounded-xl p-2.5 shadow-xl w-52">
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <span className="text-[11px] font-semibold text-[#1E2677] truncate">
+                                {s.name}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setLegendColorPickerId(null)}
+                                className="p-0.5 text-[#738099] hover:text-[#181E2E]"
+                                aria-label="Close color picker"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-5 gap-1.5">
+                              {SURGEON_COLOR_KEYS.map((ck) => {
+                                const pal = SURGEON_COLORS[ck];
+                                const active = s.colorKey === ck;
+                                return (
+                                  <button
+                                    key={ck}
+                                    type="button"
+                                    title={pal.label}
+                                    aria-label={pal.label}
+                                    onClick={async () => {
+                                      setLegendColorPickerId(null);
+                                      await handleChangeSurgeonColor(s, ck);
+                                    }}
+                                    className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-transform hover:scale-105 ${
+                                      active ? 'border-[#1E2677] bg-[#EEF1FC]' : 'border-transparent hover:bg-[#F4F6FC]'
+                                    }`}
+                                  >
+                                    <span className={`w-5 h-5 rounded-md ${pal.swatch}`} />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
               </div>
@@ -1626,9 +1733,11 @@ function ClinicApp() {
             surgeries={surgeries}
             settings={settings}
             isAdmin={isAdmin}
+            canEdit={canEdit}
             missingDefaultCount={missingDefaultDoctors.length}
             onSaveDefaultDoctors={handleSaveDefaultDoctors}
             onAddSurgeon={handleAddSurgeon}
+            onChangeColor={handleChangeSurgeonColor}
             onToggleActive={handleToggleSurgeonActive}
             onDeleteSurgeon={handleDeleteSurgeon}
           />

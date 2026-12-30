@@ -39,7 +39,18 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export const SURGEON_KINDS = ['surgeon', 'assistant', 'both'] as const;
 export type SurgeonKind = (typeof SURGEON_KINDS)[number];
 
-export const SURGEON_COLOR_KEYS = ['indigo', 'teal', 'slate', 'amber', 'plum', 'sky'] as const;
+export const SURGEON_COLOR_KEYS = [
+  'indigo',
+  'sky',
+  'teal',
+  'green',
+  'amber',
+  'orange',
+  'plum',
+  'purple',
+  'slate',
+  'white',
+] as const;
 export type SurgeonColorKey = (typeof SURGEON_COLOR_KEYS)[number];
 
 export const CURRENCIES = ['USD', 'PKR', 'GBP', 'EUR', 'AED', 'SAR', 'INR', 'CAD', 'AUD', 'TRY'] as const;
@@ -67,7 +78,14 @@ export const SURGEON_COLORS: Record<
     border: 'border-[#B6C1EE]',
     text: 'text-[#19226E]',
     swatch: 'bg-[#232C8A]',
-    label: 'Indigo',
+    label: 'Blue',
+  },
+  sky: {
+    bg: 'bg-[#E2F1FC]',
+    border: 'border-[#A7D2F2]',
+    text: 'text-[#07507A]',
+    swatch: 'bg-[#0369A1]',
+    label: 'Sky',
   },
   teal: {
     bg: 'bg-[#DFF3F1]',
@@ -76,33 +94,54 @@ export const SURGEON_COLORS: Record<
     swatch: 'bg-[#0F766E]',
     label: 'Teal',
   },
-  slate: {
-    bg: 'bg-[#EBF0F6]',
-    border: 'border-[#C4CEDD]',
-    text: 'text-[#2D3B4F]',
-    swatch: 'bg-[#475569]',
-    label: 'Slate',
+  green: {
+    bg: 'bg-[#E3F7EA]',
+    border: 'border-[#9BD9B0]',
+    text: 'text-[#14532D]',
+    swatch: 'bg-[#16A34A]',
+    label: 'Green',
   },
   amber: {
-    bg: 'bg-[#FDF1DC]',
-    border: 'border-[#ECC991]',
-    text: 'text-[#8A4409]',
-    swatch: 'bg-[#B45309]',
-    label: 'Amber',
+    bg: 'bg-[#FEF7DB]',
+    border: 'border-[#EBD07A]',
+    text: 'text-[#784A06]',
+    swatch: 'bg-[#CA8A04]',
+    label: 'Yellow',
+  },
+  orange: {
+    bg: 'bg-[#FFEDE2]',
+    border: 'border-[#F4B995]',
+    text: 'text-[#9A3412]',
+    swatch: 'bg-[#EA580C]',
+    label: 'Orange',
   },
   plum: {
     bg: 'bg-[#FCE8EC]',
     border: 'border-[#EEB5BF]',
     text: 'text-[#8E1C2D]',
     swatch: 'bg-[#D62839]',
-    label: 'Rose',
+    label: 'Red',
   },
-  sky: {
-    bg: 'bg-[#E2F1FC]',
-    border: 'border-[#A7D2F2]',
-    text: 'text-[#07507A]',
-    swatch: 'bg-[#0369A1]',
-    label: 'Sky',
+  purple: {
+    bg: 'bg-[#F0E9FC]',
+    border: 'border-[#CBB6F0]',
+    text: 'text-[#4C1D95]',
+    swatch: 'bg-[#7C3AED]',
+    label: 'Purple',
+  },
+  slate: {
+    bg: 'bg-[#EBF0F6]',
+    border: 'border-[#C4CEDD]',
+    text: 'text-[#2D3B4F]',
+    swatch: 'bg-[#475569]',
+    label: 'Gray',
+  },
+  white: {
+    bg: 'bg-[#FFFFFF]',
+    border: 'border-[#B8C4D9]',
+    text: 'text-[#181E2E]',
+    swatch: 'bg-[#FFFFFF] ring-1 ring-inset ring-[#94A3B8]',
+    label: 'White',
   },
 };
 
@@ -143,6 +182,7 @@ export interface Surgery {
   procedureType: ProcedureType;
   procedureOther: string;
   status: SurgeryStatus;
+  cardColor?: SurgeonColorKey | '';
   graftCount: number;
   ratePerGraft: number;
   totalCharges: number;
@@ -164,6 +204,7 @@ export interface PublicSlot {
   surgeonName: string;
   procedureType: ProcedureType;
   status: SurgeryStatus;
+  cardColor?: SurgeonColorKey | '';
   updatedAt?: Timestamp | null;
 }
 

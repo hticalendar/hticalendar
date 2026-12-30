@@ -17,6 +17,7 @@ interface SurgeonsViewProps {
   surgeries: Surgery[];
   settings: ClinicSettings;
   isAdmin: boolean;
+  canEdit: boolean;
   missingDefaultCount?: number;
   onSaveDefaultDoctors?: () => Promise<void>;
   onAddSurgeon: (payload: {
@@ -25,6 +26,7 @@ interface SurgeonsViewProps {
     kind: SurgeonKind;
     colorKey: SurgeonColorKey;
   }) => Promise<void>;
+  onChangeColor: (surgeon: Surgeon, colorKey: SurgeonColorKey) => Promise<void>;
   onToggleActive: (surgeon: Surgeon) => Promise<void>;
   onDeleteSurgeon: (surgeon: Surgeon) => Promise<void>;
 }
@@ -33,9 +35,11 @@ export function SurgeonsView({
   surgeons,
   surgeries,
   isAdmin,
+  canEdit,
   missingDefaultCount = 0,
   onSaveDefaultDoctors,
   onAddSurgeon,
+  onChangeColor,
   onToggleActive,
   onDeleteSurgeon,
 }: SurgeonsViewProps) {
@@ -46,6 +50,7 @@ export function SurgeonsView({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [colorPickerId, setColorPickerId] = useState<string | null>(null);
 
   const statsMap = useMemo(() => {
     const map = new Map<string, { leadCases: number; assistCases: number; grafts: number }>();
@@ -149,17 +154,57 @@ export function SurgeonsView({
                     assistCases: 0,
                     grafts: 0,
                   };
-                  const palette = SURGEON_COLORS[s.colorKey];
+                  const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
                   return (
                     <tr key={s.id} className={s.active ? '' : 'opacity-60'}>
-                      <td className="px-5 py-3">
+                      <td className="px-5 py-3 relative">
                         <div className="flex items-center gap-2.5">
-                          <span className={`w-3 h-3 rounded-sm shrink-0 ${palette.swatch}`} />
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              onClick={() => setColorPickerId((prev) => (prev === s.id ? null : s.id))}
+                              className={`w-4 h-4 rounded-sm shrink-0 transition-transform hover:scale-110 ${palette.swatch}`}
+                              title="Change color"
+                              aria-label={`Change color for ${s.name}`}
+                            />
+                          ) : (
+                            <span className={`w-3 h-3 rounded-sm shrink-0 ${palette.swatch}`} />
+                          )}
                           <div>
                             <div className="font-medium text-[#181E2E]">{s.name}</div>
                             <div className="text-[#7B8599]">{s.title}</div>
                           </div>
                         </div>
+                        {canEdit && colorPickerId === s.id && (
+                          <div className="absolute left-5 top-11 z-30 bg-white border border-[#D2D9EC] rounded-xl p-2.5 shadow-xl w-56">
+                            <div className="text-[11px] font-medium text-[#525E76] mb-2">
+                              Choose color for {s.name}
+                            </div>
+                            <div className="grid grid-cols-5 gap-1.5">
+                              {SURGEON_COLOR_KEYS.map((ck) => {
+                                const pal = SURGEON_COLORS[ck];
+                                const active = s.colorKey === ck;
+                                return (
+                                  <button
+                                    key={ck}
+                                    type="button"
+                                    title={pal.label}
+                                    aria-label={pal.label}
+                                    onClick={async () => {
+                                      setColorPickerId(null);
+                                      await onChangeColor(s, ck);
+                                    }}
+                                    className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-transform hover:scale-105 ${
+                                      active ? 'border-[#1E2677] bg-[#EEF1FC]' : 'border-transparent hover:bg-[#F4F6FC]'
+                                    }`}
+                                  >
+                                    <span className={`w-5 h-5 rounded-md ${pal.swatch}`} />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-3 text-[#586276] capitalize">
                         {s.kind === 'both' ? 'Surgeon / Asst.' : s.kind}
@@ -291,8 +336,8 @@ export function SurgeonsView({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#334155] mb-2">Calendar Color</label>
-            <div className="grid grid-cols-3 gap-2">
+            <label className="block text-xs font-medium text-[#334155] mb-2">Calendar Color (10 options)</label>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
               {SURGEON_COLOR_KEYS.map((ck) => {
                 const pal = SURGEON_COLORS[ck];
                 const active = colorKey === ck;
@@ -301,14 +346,15 @@ export function SurgeonsView({
                     key={ck}
                     type="button"
                     onClick={() => setColorKey(ck)}
-                    className={`flex items-center gap-2 px-2.5 py-2 text-xs rounded-lg border transition-colors ${
+                    title={pal.label}
+                    className={`flex flex-col items-center justify-center gap-1 px-1.5 py-2 text-[10px] rounded-lg border transition-colors ${
                       active
-                        ? 'border-[#232C8A] bg-[#EEF0FA] text-[#181E2E] font-medium'
+                        ? 'border-[#232C8A] bg-[#EEF0FA] text-[#181E2E] font-semibold'
                         : 'border-[#E2E6EC] bg-white text-[#586276] hover:bg-[#F6F7F9]'
                     }`}
                   >
-                    <span className={`w-3 h-3 rounded-sm ${pal.swatch}`} />
-                    <span>{pal.label}</span>
+                    <span className={`w-4 h-4 rounded-sm ${pal.swatch}`} />
+                    <span className="truncate w-full text-center">{pal.label}</span>
                   </button>
                 );
               })}
