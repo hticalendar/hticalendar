@@ -32,6 +32,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
+  Link2,
   Lock,
   LogIn,
   LogOut,
@@ -89,6 +90,8 @@ import { TeamAccessView } from './components/TeamAccessView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { TomorrowNotifications } from './components/TomorrowNotifications';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { usePlatform } from './hooks/usePlatform';
 
 interface ToastState {
   message: string;
@@ -134,6 +137,7 @@ function slotToCalendarEntry(slot: PublicSlot): Surgery {
 }
 
 function ClinicApp() {
+  const platformInfo = usePlatform();
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -499,6 +503,31 @@ function ClinicApp() {
     () => (isAuthorized ? surgeries : publicSlots.map(slotToCalendarEntry)),
     [isAuthorized, surgeries, publicSlots]
   );
+
+  const tomorrowCount = useMemo(() => {
+    const tomorrowStr = format(addDays(new Date(), 1), 'yyyy-MM-dd');
+    return calendarEntries.filter((s) => s.surgeryDate === tomorrowStr && s.status !== 'Cancelled').length;
+  }, [calendarEntries]);
+
+  const handleCopyWebsiteLink = useCallback(async () => {
+    const url = typeof window !== 'undefined' ? window.location.origin : '';
+    if (!url) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const input = document.createElement('input');
+        input.value = url;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand('copy');
+        document.body.removeChild(input);
+      }
+      showToast('Website link copied');
+    } catch {
+      showToast(url, 'info');
+    }
+  }, [showToast]);
 
   const conflictMap = useMemo(() => buildConflictMap(calendarEntries), [calendarEntries]);
 
@@ -1051,7 +1080,8 @@ function ClinicApp() {
   return (
     <div className="min-h-screen bg-[#ECEFF7] flex flex-col">
       {/* Compact HTI Navy Header with Crimson Logo Accent */}
-      <header className="sticky top-0 z-30 bg-[#1E2677] border-b-[3px] border-[#E31E24] px-3 sm:px-5 h-14 flex items-center justify-between gap-2 sm:gap-4 shrink-0 shadow-sm">
+      <header className="sticky top-0 z-30 bg-[#1E2677] border-b-[3px] border-[#E31E24] shrink-0 shadow-sm safe-top safe-x">
+        <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Logo + Back/Title */}
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           {section !== 'calendar' ? (
@@ -1091,17 +1121,6 @@ function ClinicApp() {
 
         {/* Right: Essential actions only */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {isAuthorized && (
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="md:hidden p-2 text-white bg-white/10 hover:bg-white/20 rounded-lg border border-white/20"
-              aria-label="Search patient or phone ID"
-              title="Search patient, phone ID, or Case ID"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-          )}
 
           <TomorrowNotifications
             entries={calendarEntries}
@@ -1139,7 +1158,7 @@ function ClinicApp() {
             <button
               type="button"
               onClick={() => handleOpenCreate()}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#E31E24] hover:bg-[#C8191E] rounded-lg transition-colors whitespace-nowrap"
+              className="hidden md:inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#E31E24] hover:bg-[#C8191E] rounded-lg transition-colors whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add</span>
@@ -1236,6 +1255,17 @@ function ClinicApp() {
                       <Settings className="w-3.5 h-3.5 text-[#525E76]" />
                       <span>Clinic Settings</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setMenuOpen(false);
+                        await handleCopyWebsiteLink();
+                      }}
+                      className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
+                    >
+                      <Link2 className="w-3.5 h-3.5 text-[#525E76]" />
+                      <span>Copy Website Link</span>
+                    </button>
                     {canEdit && (
                       <button
                         type="button"
@@ -1290,6 +1320,7 @@ function ClinicApp() {
             </div>
           )}
         </div>
+        </div>
       </header>
 
       {/* Subtle notice if someone signed in with an unauthorized Gmail account */}
@@ -1310,7 +1341,8 @@ function ClinicApp() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 p-3 sm:p-5 max-w-[1600px] w-full mx-auto space-y-3">
+      <div className="flex-1 flex flex-col safe-x">
+      <main className="flex-1 p-3 sm:p-5 pb-24 md:pb-5 max-w-[1600px] w-full mx-auto space-y-3">
         {section === 'calendar' && (
           <>
             {/* Compact Calendar Navigation Row */}
@@ -1543,6 +1575,7 @@ function ClinicApp() {
           />
         )}
       </main>
+      </div>
 
       {/* Authorized Add / Edit / Reschedule Drawer */}
       {isAuthorized && (
@@ -1637,8 +1670,8 @@ function ClinicApp() {
             </dl>
 
             <p className="mt-3 text-[11px] text-[#586276] leading-relaxed">
-              Patient names, phone numbers, financial details, and editing are protected for
-              authorized clinic staff only.
+              Patient names, phone numbers, remarks, and editing are protected for authorized
+              clinic staff only.
             </p>
 
             <div className="mt-4 flex items-center gap-2">
@@ -1664,11 +1697,28 @@ function ClinicApp() {
         </div>
       )}
 
+      <MobileBottomNav
+        platformInfo={platformInfo}
+        section={section}
+        isAuthorized={isAuthorized}
+        canEdit={canEdit}
+        tomorrowCount={tomorrowCount}
+        onOpenCalendar={() => setSection('calendar')}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenAdd={() => handleOpenCreate()}
+        onOpenLedger={() => setSection('ledger')}
+        onOpenTomorrow={() => {
+          setSection('calendar');
+          setCurrentDate(addDays(new Date(), 1));
+          setCalendarMode('day');
+        }}
+      />
+
       <OfflineBanner />
 
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-md ${
+          className={`fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-md ${
             toast.tone === 'warning'
               ? 'bg-[#FEF2F2] border-[#F5C2C4] text-[#991B1B]'
               : 'bg-[#181E2E] border-[#181E2E] text-white'

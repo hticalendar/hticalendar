@@ -360,38 +360,40 @@ export function SurgeryModal({
 
       <div className="relative w-full max-w-2xl bg-white h-full border-l border-[#E2E6EC] flex flex-col shadow-2xl">
         {/* Drawer Header */}
-        <div className="px-6 py-4 border-b border-[#E2E6EC] flex items-center justify-between gap-4 bg-white shrink-0">
-          <div className="min-w-0">
-            <h2 className="font-display text-lg font-bold text-[#181E2E] truncate">
-              {!editingSurgery
-                ? 'Schedule New Surgery'
-                : isReadOnly
-                ? 'Surgery Details'
-                : 'Edit / Reschedule Surgery'}
-            </h2>
-            <p className="text-xs text-[#586276] mt-0.5 flex flex-wrap items-center gap-1.5">
-              <span className="font-mono font-medium text-[#232C8A]">{caseId}</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {isLockedCancelled
-                  ? 'Cancelled cases are locked for editors.'
-                  : !canEdit
-                  ? 'View-only access.'
-                  : editingSurgery
-                  ? `Updated by ${editingSurgery.updatedByEmail}`
-                  : 'Phone number serves as Patient ID.'}
-              </span>
-            </p>
+        <div className="safe-top safe-x border-b border-[#E2E6EC] bg-white shrink-0">
+          <div className="px-6 py-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-bold text-[#181E2E] truncate">
+                {!editingSurgery
+                  ? 'Schedule New Surgery'
+                  : isReadOnly
+                  ? 'Surgery Details'
+                  : 'Edit / Reschedule Surgery'}
+              </h2>
+              <p className="text-xs text-[#586276] mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span className="font-mono font-medium text-[#232C8A]">{caseId}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {isLockedCancelled
+                    ? 'Cancelled cases are locked for editors.'
+                    : !canEdit
+                    ? 'View-only access.'
+                    : editingSurgery
+                    ? `Updated by ${editingSurgery.updatedByEmail}`
+                    : 'Phone number serves as Patient ID.'}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="p-2 rounded-lg text-[#586276] hover:text-[#181E2E] hover:bg-[#F6F7F9] transition-colors"
+              aria-label="Close drawer"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="p-2 rounded-lg text-[#586276] hover:text-[#181E2E] hover:bg-[#F6F7F9] transition-colors"
-            aria-label="Close drawer"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Scrollable Body */}
@@ -889,7 +891,8 @@ export function SurgeryModal({
         </form>
 
         {/* Sticky Footer */}
-        <div className="px-6 py-4 border-t border-[#E2E6EC] bg-[#FAFBFC] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="safe-bottom safe-x border-t border-[#E2E6EC] bg-[#FAFBFC] shrink-0">
+          <div className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             {editingSurgery && isAdmin && !confirmDelete && (
               <button
@@ -944,6 +947,7 @@ export function SurgeryModal({
                 {saving ? 'Saving...' : editingSurgery ? 'Save Changes' : 'Schedule Surgery'}
               </button>
             )}
+          </div>
           </div>
         </div>
       </div>

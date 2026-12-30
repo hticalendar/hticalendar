@@ -145,7 +145,7 @@ export function OfflineBanner() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#F59E0B] text-xs font-medium text-[#92400E] shadow-md"
+      className="fixed bottom-20 md:bottom-4 left-4 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#F59E0B] text-xs font-medium text-[#92400E] shadow-md"
     >
       <WifiOff className="w-3.5 h-3.5" />
       <span>Offline mode — showing saved calendar data</span>
