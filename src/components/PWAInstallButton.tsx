@@ -24,6 +24,8 @@ export function PWAInstallButton({
   const [qrDataUrl, setQrDataUrl] = useState('');
 
   const shareUrl = getShareableUrl();
+  const isPreviewHost =
+    typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
 
   useEffect(() => {
     if (!showCard || !shareUrl) return;
@@ -130,6 +132,13 @@ export function PWAInstallButton({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {isPreviewHost && (
+              <p className="mt-3 text-[11px] font-medium text-[#92400E] bg-[#FEF3C7] border border-[#F59E0B] rounded-lg px-3 py-2 text-left">
+                Publish the app first so the QR code and phone link go live (otherwise phones see a
+                blank 404 page).
+              </p>
+            )}
 
             {isInstallable && (
               <button
