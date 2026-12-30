@@ -640,7 +640,10 @@ function ClinicApp() {
   }, [calendarEntries]);
 
   const handleCopyWebsiteLink = useCallback(async () => {
-    const url = typeof window !== 'undefined' ? window.location.origin : '';
+    const rawOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+    const url = rawOrigin.includes('//ais-dev-')
+      ? rawOrigin.replace('//ais-dev-', '//ais-pre-')
+      : rawOrigin || 'https://ais-pre-kwouxqfn7s6p4wycb7pen6-436401920894.asia-northeast1.run.app';
     if (!url) return;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
