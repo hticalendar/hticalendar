@@ -1,0 +1,367 @@
+{
+  "entities": {
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized Gmail staff account and role assignment for the clinic surgery calendar.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Lowercase Gmail address used as document ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full display name of the staff member."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "editor", "viewer"],
+          "description": "Access permission level."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether access is currently active."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Immutable email of admin who added this staff member."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp on last update."
+        }
+      },
+      "required": ["email", "name", "role", "active", "addedByEmail", "createdAt", "updatedAt"]
+    },
+    "Surgeon": {
+      "title": "Surgeon",
+      "description": "Non-PII directory entry for surgeons and assistants available for assignment.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["surgeon", "assistant", "both"]
+        },
+        "colorKey": {
+          "type": "string",
+          "enum": ["indigo", "teal", "slate", "amber", "plum", "sky"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "title", "kind", "colorKey", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Surgery": {
+      "title": "Surgery",
+      "description": "Centralized surgical schedule record including patient info, surgeon assignments, procedure type, financial calculations, and remarks.",
+      "type": "object",
+      "properties": {
+        "caseId": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^HTI-[A-Z0-9\\-]+$"
+        },
+        "surgeryDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "patientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "patientPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 20,
+          "pattern": "^\\+[0-9]{6,18}$"
+        },
+        "patientPhoneCountry": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2,
+          "pattern": "^[A-Z]{2}$"
+        },
+        "referredBy": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "surgeonName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "assistantName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "startTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "procedureType": {
+          "type": "string",
+          "enum": [
+            "FUT",
+            "FUE (Head / Scalp)",
+            "FUT + FUE",
+            "FUT + FUE + Chin (Hybrid)",
+            "FUE Beard",
+            "FUT + Chin",
+            "FUE Mustache",
+            "FUE Chin",
+            "FUE Chest",
+            "FUE Head + Chin",
+            "FUE Head + Chest",
+            "FUE Head + Chin + Chest",
+            "Scar Revision",
+            "Scar Transplantation",
+            "Other"
+          ]
+        },
+        "procedureOther": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Scheduled", "Confirmed", "In Progress", "Completed", "Rescheduled", "Cancelled"]
+        },
+        "graftCount": {
+          "type": "number"
+        },
+        "ratePerGraft": {
+          "type": "number"
+        },
+        "totalCharges": {
+          "type": "number"
+        },
+        "advancePayment": {
+          "type": "number"
+        },
+        "remainingBalance": {
+          "type": "number"
+        },
+        "remarks": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdByEmail": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "surgeryDate",
+        "patientName",
+        "patientPhone",
+        "patientPhoneCountry",
+        "referredBy",
+        "surgeonName",
+        "assistantName",
+        "startTime",
+        "durationMinutes",
+        "procedureType",
+        "procedureOther",
+        "status",
+        "graftCount",
+        "ratePerGraft",
+        "totalCharges",
+        "advancePayment",
+        "remainingBalance",
+        "remarks",
+        "createdByUid",
+        "createdByEmail",
+        "updatedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClinicSettings": {
+      "title": "ClinicSettings",
+      "description": "Shared clinic scheduling preferences and default financial settings.",
+      "type": "object",
+      "properties": {
+        "clinicName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["USD", "PKR", "GBP", "EUR", "AED", "SAR", "INR", "CAD", "AUD", "TRY"]
+        },
+        "defaultRatePerGraft": {
+          "type": "number"
+        },
+        "defaultDurationMinutes": {
+          "type": "number"
+        },
+        "openHour": {
+          "type": "number"
+        },
+        "closeHour": {
+          "type": "number"
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "clinicName",
+        "currency",
+        "defaultRatePerGraft",
+        "defaultDurationMinutes",
+        "openHour",
+        "closeHour",
+        "updatedByEmail",
+        "updatedAt"
+      ]
+    },
+    "PublicSlot": {
+      "title": "PublicSlot",
+      "description": "Non-PII calendar slot projection readable by visitors without login to display booked dates and timings only.",
+      "type": "object",
+      "properties": {
+        "surgeryDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "startTime": {
+          "type": "string",
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "durationMinutes": {
+          "type": "number"
+        },
+        "surgeonName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "procedureType": {
+          "type": "string",
+          "enum": [
+            "FUT",
+            "FUE (Head / Scalp)",
+            "FUT + FUE",
+            "FUT + FUE + Chin (Hybrid)",
+            "FUE Beard",
+            "FUT + Chin",
+            "FUE Mustache",
+            "FUE Chin",
+            "FUE Chest",
+            "FUE Head + Chin",
+            "FUE Head + Chest",
+            "FUE Head + Chin + Chest",
+            "Scar Revision",
+            "Scar Transplantation",
+            "Other"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Scheduled", "Confirmed", "In Progress", "Completed", "Rescheduled", "Cancelled"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "surgeryDate",
+        "startTime",
+        "durationMinutes",
+        "surgeonName",
+        "procedureType",
+        "status",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/staff/{email}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Staff Gmail access allowlist and RBAC roles (admin, editor, viewer)."
+    },
+    "/surgeons/{surgeonId}": {
+      "schema": { "$ref": "#/entities/Surgeon" },
+      "description": "Surgical team directory for dropdown assignments."
+    },
+    "/surgeries/{surgeryId}": {
+      "schema": { "$ref": "#/entities/Surgery" },
+      "description": "Scheduled clinic surgeries with patient, procedure, financial, and remark details."
+    },
+    "/publicSlots/{slotId}": {
+      "schema": { "$ref": "#/entities/PublicSlot" },
+      "description": "Non-PII booked schedule slots visible to passwordless calendar visitors."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ClinicSettings" },
+      "description": "Singleton clinic configuration document at /settings/clinic."
+    }
+  }
+}

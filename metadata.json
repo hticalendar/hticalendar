@@ -1,0 +1,6 @@
+{
+  "name": "HTI Surgery Calendar",
+  "description": "Centralized multi-staff surgery scheduling, patient records, procedure tracking, and financial ledger for hair transplant clinics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

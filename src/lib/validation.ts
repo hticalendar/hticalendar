@@ -1,0 +1,389 @@
+import {
+  getCountries,
+  getCountryCallingCode,
+  parsePhoneNumberFromString,
+  type CountryCode,
+} from 'libphonenumber-js';
+import {
+  CURRENCY_META,
+  type CurrencyCode,
+  type ProcedureType,
+  type Surgery,
+  type SurgeryConflict,
+} from '../types/clinic';
+
+// Blueprint-synchronized regexes and bounds (verbatim from firebase-blueprint.json)
+export const EMAIL_REGEX = /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/;
+export const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+export const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const E164_REGEX = /^\+[0-9]{6,18}$/;
+export const COUNTRY_REGEX = /^[A-Z]{2}$/;
+export const CASE_ID_REGEX = /^HTI-[A-Z0-9\-]+$/;
+
+export function generateCaseId(surgeryDate: string): string {
+  const ym = DATE_REGEX.test(surgeryDate)
+    ? `${surgeryDate.slice(2, 4)}${surgeryDate.slice(5, 7)}`
+    : new Date().toISOString().slice(2, 7).replace('-', '');
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 4; i++) {
+    suffix += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return `HTI-${ym}-${suffix}`;
+}
+
+export function getDisplayCaseId(surgery: Pick<Surgery, 'id' | 'caseId' | 'surgeryDate'>): string {
+  if (surgery.caseId && CASE_ID_REGEX.test(surgery.caseId)) return surgery.caseId;
+  const ym = surgery.surgeryDate?.slice(2, 7).replace('-', '') || 'CASE';
+  return `HTI-${ym}-${surgery.id.slice(0, 4).toUpperCase()}`;
+}
+
+export function digitsOnly(value: string): string {
+  return value.replace(/\D/g, '');
+}
+
+export const LIMITS = {
+  staffNameMax: 120,
+  emailMax: 128,
+  surgeonNameMax: 100,
+  surgeonTitleMax: 80,
+  patientNameMax: 140,
+  referredByMax: 140,
+  assistantNameMax: 120,
+  procedureOtherMax: 160,
+  remarksMax: 2000,
+  clinicNameMax: 100,
+  graftMax: 50000,
+  rateMax: 100000,
+  moneyMax: 500000000,
+  durationMin: 30,
+  durationMax: 960,
+} as const;
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function roundMoney(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.round(value * 100) / 100;
+}
+
+export function calculateFinancials(
+  graftCount: number,
+  ratePerGraft: number,
+  advancePayment: number
+): { totalCharges: number; remainingBalance: number } {
+  const safeGrafts = Number.isFinite(graftCount) ? Math.max(0, graftCount) : 0;
+  const safeRate = Number.isFinite(ratePerGraft) ? Math.max(0, ratePerGraft) : 0;
+  const safeAdvance = Number.isFinite(advancePayment) ? Math.max(0, advancePayment) : 0;
+  const totalCharges = roundMoney(safeGrafts * safeRate);
+  const remainingBalance = roundMoney(totalCharges - safeAdvance);
+  return { totalCharges, remainingBalance };
+}
+
+export function formatMoney(amount: number, currency: CurrencyCode): string {
+  const meta = CURRENCY_META[currency];
+  const safe = Number.isFinite(amount) ? amount : 0;
+  const formatted = Math.abs(safe).toLocaleString('en-US', {
+    minimumFractionDigits: safe % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  const sign = safe < 0 ? '-' : '';
+  const needsSpace = meta.symbol.length > 1;
+  return `${sign}${meta.symbol}${needsSpace ? ' ' : ''}${formatted}`;
+}
+
+export function formatProcedureDisplay(procedureType: ProcedureType, procedureOther: string): string {
+  if (procedureType === 'Other' && procedureOther.trim()) {
+    return procedureOther.trim();
+  }
+  return procedureType;
+}
+
+export function formatProcedureShort(procedureType: ProcedureType, procedureOther: string): string {
+  if (procedureType === 'Other' && procedureOther.trim()) {
+    return procedureOther.trim();
+  }
+  switch (procedureType) {
+    case 'FUE (Head / Scalp)':
+      return 'FUE Scalp';
+    case 'FUT + FUE + Chin (Hybrid)':
+      return 'Hybrid FUT+FUE+Chin';
+    case 'FUE Head + Chin + Chest':
+      return 'FUE H+Ch+Cst';
+    case 'FUE Head + Chin':
+      return 'FUE H+Chin';
+    case 'FUE Head + Chest':
+      return 'FUE H+Chest';
+    case 'Scar Transplantation':
+      return 'Scar Tx';
+    default:
+      return procedureType;
+  }
+}
+
+export function parseTimeToMinutes(time: string): number {
+  if (!TIME_REGEX.test(time)) return 0;
+  const [h, m] = time.split(':').map(Number);
+  return h * 60 + m;
+}
+
+export function formatMinutesTo12h(totalMinutes: number): string {
+  const wrapped = ((Math.floor(totalMinutes) % 1440) + 1440) % 1440;
+  const h24 = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
+  const period = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+export function formatTime12h(time: string): string {
+  if (!TIME_REGEX.test(time)) return time;
+  return formatMinutesTo12h(parseTimeToMinutes(time));
+}
+
+export function formatTimeRange(startTime: string, durationMinutes: number): string {
+  const start = parseTimeToMinutes(startTime);
+  const end = start + durationMinutes;
+  return `${formatMinutesTo12h(start)} – ${formatMinutesTo12h(end)}`;
+}
+
+export function formatDuration(durationMinutes: number): string {
+  const h = Math.floor(durationMinutes / 60);
+  const m = durationMinutes % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
+
+// International country helpers using libphonenumber-js + Intl.DisplayNames
+export interface CountryOption {
+  code: CountryCode;
+  name: string;
+  dialCode: string;
+}
+
+let cachedCountries: CountryOption[] | null = null;
+
+export function getAllCountryOptions(): CountryOption[] {
+  if (cachedCountries) return cachedCountries;
+  const displayNames =
+    typeof Intl !== 'undefined' && typeof Intl.DisplayNames !== 'undefined'
+      ? new Intl.DisplayNames(['en'], { type: 'region' })
+      : null;
+
+  const list = getCountries()
+    .map((code) => ({
+      code,
+      name: displayNames?.of(code) || code,
+      dialCode: `+${getCountryCallingCode(code)}`,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  cachedCountries = list;
+  return list;
+}
+
+export function countryCodeToFlag(iso2: string): string {
+  if (!/^[A-Z]{2}$/.test(iso2)) return '';
+  return iso2
+    .split('')
+    .map((ch) => String.fromCodePoint(127397 + ch.charCodeAt(0)))
+    .join('');
+}
+
+export function normalizePhoneToE164(
+  nationalOrIntl: string,
+  countryCode: CountryCode
+): { e164: string; country: CountryCode; valid: boolean } {
+  const raw = nationalOrIntl.trim();
+  if (!raw) return { e164: '', country: countryCode, valid: false };
+
+  const parsed = raw.startsWith('+')
+    ? parsePhoneNumberFromString(raw)
+    : parsePhoneNumberFromString(raw, countryCode);
+
+  if (parsed && E164_REGEX.test(parsed.number)) {
+    return {
+      e164: parsed.number,
+      country: parsed.country || countryCode,
+      valid: parsed.isValid() || parsed.isPossible(),
+    };
+  }
+
+  // Fallback cleanup for partially valid international input
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return { e164: '', country: countryCode, valid: false };
+  const dial = getCountryCallingCode(countryCode);
+  const candidate = raw.startsWith('+') ? `+${digits}` : `+${dial}${digits.replace(/^0+/, '')}`;
+  return {
+    e164: candidate,
+    country: countryCode,
+    valid: E164_REGEX.test(candidate),
+  };
+}
+
+export function formatPhonePretty(e164: string, fallbackCountry?: string): string {
+  if (!e164) return '';
+  const parsed = parsePhoneNumberFromString(
+    e164,
+    fallbackCountry && COUNTRY_REGEX.test(fallbackCountry) ? (fallbackCountry as CountryCode) : undefined
+  );
+  if (parsed) {
+    return parsed.formatInternational();
+  }
+  return e164;
+}
+
+export function getNationalPart(e164: string, countryCode: CountryCode): string {
+  if (!e164) return '';
+  const parsed = parsePhoneNumberFromString(e164, countryCode);
+  if (parsed) return parsed.formatNational();
+  const dial = `+${getCountryCallingCode(countryCode)}`;
+  return e164.startsWith(dial) ? e164.slice(dial.length) : e164;
+}
+
+export function whatsappLink(e164: string): string {
+  return `https://wa.me/${e164.replace(/\D/g, '')}`;
+}
+
+// Conflict Detection Engine (Double-Booking Prevention)
+function normalizePersonName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function timeWindowsOverlap(
+  startA: string,
+  durA: number,
+  startB: string,
+  durB: number
+): boolean {
+  const a0 = parseTimeToMinutes(startA);
+  const a1 = a0 + durA;
+  const b0 = parseTimeToMinutes(startB);
+  const b1 = b0 + durB;
+  return a0 < b1 && b0 < a1;
+}
+
+export function detectConflicts(
+  candidate: {
+    id?: string;
+    surgeryDate: string;
+    startTime: string;
+    durationMinutes: number;
+    surgeonName: string;
+    assistantName: string;
+    status?: string;
+  },
+  allSurgeries: Surgery[]
+): SurgeryConflict[] {
+  if (candidate.status === 'Cancelled' || !DATE_REGEX.test(candidate.surgeryDate) || !TIME_REGEX.test(candidate.startTime)) {
+    return [];
+  }
+
+  const candSurgeon = normalizePersonName(candidate.surgeonName);
+  const candAssistant = normalizePersonName(candidate.assistantName);
+  const conflicts: SurgeryConflict[] = [];
+
+  for (const s of allSurgeries) {
+    if (s.id === candidate.id) continue;
+    if (s.status === 'Cancelled') continue;
+    if (s.surgeryDate !== candidate.surgeryDate) continue;
+    if (!timeWindowsOverlap(candidate.startTime, candidate.durationMinutes, s.startTime, s.durationMinutes)) {
+      continue;
+    }
+
+    const otherSurgeon = normalizePersonName(s.surgeonName);
+    const otherAssistant = normalizePersonName(s.assistantName);
+    const reasons: ('Surgeon' | 'Assistant' | 'Time slot')[] = [];
+
+    if (candSurgeon && (candSurgeon === otherSurgeon || candSurgeon === otherAssistant)) {
+      reasons.push('Surgeon');
+    }
+    if (candAssistant && (candAssistant === otherSurgeon || candAssistant === otherAssistant)) {
+      reasons.push('Assistant');
+    }
+
+    if (reasons.length === 0) {
+      reasons.push('Time slot');
+    }
+
+    conflicts.push({
+      surgery: s,
+      reasons,
+      isPersonnelConflict: reasons.includes('Surgeon') || reasons.includes('Assistant'),
+    });
+  }
+
+  return conflicts.sort((a, b) => Number(b.isPersonnelConflict) - Number(a.isPersonnelConflict));
+}
+
+export function buildConflictMap(surgeries: Surgery[]): Map<string, SurgeryConflict[]> {
+  const map = new Map<string, SurgeryConflict[]>();
+  for (const s of surgeries) {
+    const conflicts = detectConflicts(s, surgeries).filter((c) => c.isPersonnelConflict);
+    if (conflicts.length > 0) {
+      map.set(s.id, conflicts);
+    }
+  }
+  return map;
+}
+
+// Compute side-by-side layout lanes for overlapping calendar blocks
+export interface PositionedSurgery {
+  surgery: Surgery;
+  startMin: number;
+  endMin: number;
+  lane: number;
+  totalLanes: number;
+}
+
+export function layoutDaySurgeries(daySurgeries: Surgery[]): PositionedSurgery[] {
+  const sorted = [...daySurgeries].sort((a, b) => {
+    const diff = parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime);
+    if (diff !== 0) return diff;
+    return b.durationMinutes - a.durationMinutes;
+  });
+
+  const clusters: PositionedSurgery[][] = [];
+  let currentCluster: PositionedSurgery[] = [];
+  let clusterEnd = -1;
+
+  for (const s of sorted) {
+    const startMin = parseTimeToMinutes(s.startTime);
+    const endMin = startMin + Math.max(30, s.durationMinutes);
+    const item: PositionedSurgery = { surgery: s, startMin, endMin, lane: 0, totalLanes: 1 };
+
+    if (currentCluster.length === 0 || startMin < clusterEnd) {
+      currentCluster.push(item);
+      clusterEnd = Math.max(clusterEnd, endMin);
+    } else {
+      clusters.push(currentCluster);
+      currentCluster = [item];
+      clusterEnd = endMin;
+    }
+  }
+  if (currentCluster.length > 0) clusters.push(currentCluster);
+
+  const result: PositionedSurgery[] = [];
+  for (const cluster of clusters) {
+    const laneEnds: number[] = [];
+    for (const item of cluster) {
+      let assigned = laneEnds.findIndex((end) => end <= item.startMin);
+      if (assigned === -1) {
+        assigned = laneEnds.length;
+        laneEnds.push(item.endMin);
+      } else {
+        laneEnds[assigned] = item.endMin;
+      }
+      item.lane = assigned;
+    }
+    const totalLanes = Math.max(1, laneEnds.length);
+    for (const item of cluster) {
+      item.totalLanes = totalLanes;
+      result.push(item);
+    }
+  }
+  return result;
+}

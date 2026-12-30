@@ -1,0 +1,454 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isSignedIn()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 128
+        && email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isOwnEmail(email) {
+      return hasVerifiedEmail() && authEmail() == email;
+    }
+
+    function isBootstrappedAdmin() {
+      return hasVerifiedEmail() && authEmail() == 'hticalendar20@gmail.com';
+    }
+
+    function staffPath(email) {
+      return /databases/$(database)/documents/staff/$(email);
+    }
+
+    function hasActiveStaffRecord() {
+      return hasVerifiedEmail()
+        && exists(staffPath(authEmail()))
+        && get(staffPath(authEmail())).data.active == true;
+    }
+
+    function staffRole() {
+      return get(staffPath(authEmail())).data.role;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (hasActiveStaffRecord() && staffRole() == 'admin');
+    }
+
+    function isAuthorizedEditor() {
+      return isBootstrappedAdmin()
+        || (hasActiveStaffRecord() && staffRole() in ['admin', 'editor']);
+    }
+
+    function isAuthorizedStaff() {
+      return isBootstrappedAdmin()
+        || (hasActiveStaffRecord() && staffRole() in ['admin', 'editor', 'viewer']);
+    }
+
+    // Validation blueprint: StaffMember
+    function isValidStaff(d) {
+      return d.keys().hasAll(['email', 'name', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['email', 'name', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && isValidEmailId(d.email)
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && d.role in ['admin', 'editor', 'viewer']
+        && d.active is bool
+        && d.addedByEmail is string && d.addedByEmail.size() >= 5 && d.addedByEmail.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Surgeon
+    function isValidSurgeon(d) {
+      return d.keys().hasAll(['name', 'title', 'kind', 'colorKey', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'title', 'kind', 'colorKey', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
+        && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+        && d.kind in ['surgeon', 'assistant', 'both']
+        && d.colorKey in ['indigo', 'teal', 'slate', 'amber', 'plum', 'sky']
+        && d.active is bool
+        && d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: Surgery
+    function isValidProcedure(procedureType, procedureOther) {
+      return procedureType in [
+          'FUT',
+          'FUE (Head / Scalp)',
+          'FUT + FUE',
+          'FUT + FUE + Chin (Hybrid)',
+          'FUE Beard',
+          'FUT + Chin',
+          'FUE Mustache',
+          'FUE Chin',
+          'FUE Chest',
+          'FUE Head + Chin',
+          'FUE Head + Chest',
+          'FUE Head + Chin + Chest',
+          'Scar Revision',
+          'Scar Transplantation',
+          'Other'
+        ]
+        && procedureOther is string
+        && procedureOther.size() <= 160
+        && (procedureType != 'Other' || procedureOther.size() >= 1);
+    }
+
+    function isValidSurgeryFinancials(d) {
+      return d.graftCount is number && d.graftCount >= 0 && d.graftCount <= 50000
+        && d.ratePerGraft is number && d.ratePerGraft >= 0 && d.ratePerGraft <= 100000
+        && d.totalCharges is number && d.totalCharges >= 0 && d.totalCharges <= 500000000
+        && d.advancePayment is number && d.advancePayment >= 0 && d.advancePayment <= 500000000
+        && d.remainingBalance is number && d.remainingBalance >= -500000000 && d.remainingBalance <= 500000000
+        && math.abs(d.totalCharges - (d.graftCount * d.ratePerGraft)) <= 0.05
+        && math.abs(d.remainingBalance - (d.totalCharges - d.advancePayment)) <= 0.05;
+    }
+
+    function isValidSurgery(d) {
+      return d.keys().hasAll([
+          'surgeryDate',
+          'patientName',
+          'patientPhone',
+          'patientPhoneCountry',
+          'referredBy',
+          'surgeonName',
+          'assistantName',
+          'startTime',
+          'durationMinutes',
+          'procedureType',
+          'procedureOther',
+          'status',
+          'graftCount',
+          'ratePerGraft',
+          'totalCharges',
+          'advancePayment',
+          'remainingBalance',
+          'remarks',
+          'createdByUid',
+          'createdByEmail',
+          'updatedByEmail',
+          'createdAt',
+          'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'caseId',
+          'surgeryDate',
+          'patientName',
+          'patientPhone',
+          'patientPhoneCountry',
+          'referredBy',
+          'surgeonName',
+          'assistantName',
+          'startTime',
+          'durationMinutes',
+          'procedureType',
+          'procedureOther',
+          'status',
+          'graftCount',
+          'ratePerGraft',
+          'totalCharges',
+          'advancePayment',
+          'remainingBalance',
+          'remarks',
+          'createdByUid',
+          'createdByEmail',
+          'updatedByEmail',
+          'createdAt',
+          'updatedAt'
+        ])
+        && (!('caseId' in d) || (d.caseId is string && d.caseId.size() >= 4 && d.caseId.size() <= 24 && d.caseId.matches('^HTI-[A-Z0-9\\-]+$')))
+        && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.patientName is string && d.patientName.size() >= 1 && d.patientName.size() <= 140
+        && d.patientPhone is string && d.patientPhone.size() >= 7 && d.patientPhone.size() <= 20 && d.patientPhone.matches('^\\+[0-9]{6,18}$')
+        && d.patientPhoneCountry is string && d.patientPhoneCountry.size() == 2 && d.patientPhoneCountry.matches('^[A-Z]{2}$')
+        && d.referredBy is string && d.referredBy.size() <= 140
+        && d.surgeonName is string && d.surgeonName.size() >= 1 && d.surgeonName.size() <= 120
+        && d.assistantName is string && d.assistantName.size() <= 120
+        && d.startTime is string && d.startTime.size() == 5 && d.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && d.durationMinutes is number && d.durationMinutes >= 30 && d.durationMinutes <= 960
+        && isValidProcedure(d.procedureType, d.procedureOther)
+        && d.status in ['Scheduled', 'Confirmed', 'In Progress', 'Completed', 'Rescheduled', 'Cancelled']
+        && isValidSurgeryFinancials(d)
+        && d.remarks is string && d.remarks.size() <= 2000
+        && d.createdByUid is string && d.createdByUid.size() >= 1 && d.createdByUid.size() <= 128
+        && d.createdByEmail is string && d.createdByEmail.size() >= 5 && d.createdByEmail.size() <= 128
+        && d.updatedByEmail is string && d.updatedByEmail.size() >= 5 && d.updatedByEmail.size() <= 128
+        && d.createdAt is timestamp
+        && d.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: ClinicSettings
+    function isValidClinicSettings(d) {
+      return d.keys().hasAll([
+          'clinicName',
+          'currency',
+          'defaultRatePerGraft',
+          'defaultDurationMinutes',
+          'openHour',
+          'closeHour',
+          'updatedByEmail',
+          'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'clinicName',
+          'currency',
+          'defaultRatePerGraft',
+          'defaultDurationMinutes',
+          'openHour',
+          'closeHour',
+          'updatedByEmail',
+          'updatedAt'
+        ])
+        && d.clinicName is string && d.clinicName.size() >= 1 && d.clinicName.size() <= 100
+        && d.currency in ['USD', 'PKR', 'GBP', 'EUR', 'AED', 'SAR', 'INR', 'CAD', 'AUD', 'TRY']
+        && d.defaultRatePerGraft is number && d.defaultRatePerGraft >= 0 && d.defaultRatePerGraft <= 100000
+        && d.defaultDurationMinutes is number && d.defaultDurationMinutes >= 30 && d.defaultDurationMinutes <= 960
+        && d.openHour is number && d.openHour >= 0 && d.openHour <= 22
+        && d.closeHour is number && d.closeHour >= 1 && d.closeHour <= 24
+        && d.closeHour > d.openHour
+        && d.updatedByEmail is string && d.updatedByEmail.size() >= 5 && d.updatedByEmail.size() <= 128
+        && d.updatedAt is timestamp;
+    }
+
+    // Validation blueprint: PublicSlot (Zero PII — dates, timings, surgeon & procedure only)
+    function isValidPublicSlot(d) {
+      return d.keys().hasAll([
+          'surgeryDate',
+          'startTime',
+          'durationMinutes',
+          'surgeonName',
+          'procedureType',
+          'status',
+          'updatedAt'
+        ])
+        && d.keys().hasOnly([
+          'surgeryDate',
+          'startTime',
+          'durationMinutes',
+          'surgeonName',
+          'procedureType',
+          'status',
+          'updatedAt'
+        ])
+        && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.startTime is string && d.startTime.size() == 5 && d.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
+        && d.durationMinutes is number && d.durationMinutes >= 30 && d.durationMinutes <= 960
+        && d.surgeonName is string && d.surgeonName.size() >= 1 && d.surgeonName.size() <= 120
+        && d.procedureType in [
+          'FUT',
+          'FUE (Head / Scalp)',
+          'FUT + FUE',
+          'FUT + FUE + Chin (Hybrid)',
+          'FUE Beard',
+          'FUT + Chin',
+          'FUE Mustache',
+          'FUE Chin',
+          'FUE Chest',
+          'FUE Head + Chin',
+          'FUE Head + Chest',
+          'FUE Head + Chin + Chest',
+          'Scar Revision',
+          'Scar Transplantation',
+          'Other'
+        ]
+        && d.status in ['Scheduled', 'Confirmed', 'In Progress', 'Completed', 'Rescheduled', 'Cancelled']
+        && d.updatedAt is timestamp;
+    }
+
+    // Collection: /staff/{email} (PII restricted strictly to self or Admin)
+    match /staff/{email} {
+      allow get: if hasVerifiedEmail() && isValidEmailId(email) && (isOwnEmail(email) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if hasVerifiedEmail()
+        && isValidEmailId(email)
+        && isValidStaff(incoming())
+        && incoming().email == email
+        && incoming().addedByEmail == authEmail()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isBootstrappedAdmin() && isOwnEmail(email) && incoming().role == 'admin' && incoming().active == true)
+          || isAdmin()
+        );
+      allow update: if hasVerifiedEmail()
+        && isValidEmailId(email)
+        && isValidStaff(incoming())
+        && isAdmin()
+        && incoming().email == existing().email
+        && incoming().addedByEmail == existing().addedByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'active', 'updatedAt'])
+        && (email != 'hticalendar20@gmail.com' || (incoming().role == 'admin' && incoming().active == true));
+      allow delete: if hasVerifiedEmail()
+        && isValidEmailId(email)
+        && isAdmin()
+        && email != 'hticalendar20@gmail.com';
+    }
+
+    // Collection: /surgeons/{surgeonId} (Non-PII directory)
+    match /surgeons/{surgeonId} {
+      allow get: if isValidId(surgeonId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if hasVerifiedEmail()
+        && isValidId(surgeonId)
+        && isValidSurgeon(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if hasVerifiedEmail()
+        && isValidId(surgeonId)
+        && isValidSurgeon(incoming())
+        && isAdmin()
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'kind', 'colorKey', 'active', 'updatedAt']);
+      allow delete: if hasVerifiedEmail() && isValidId(surgeonId) && isAdmin();
+    }
+
+    // Collection: /surgeries/{surgeryId}
+    match /surgeries/{surgeryId} {
+      allow get: if isValidId(surgeryId) && isAuthorizedStaff();
+      allow list: if isAuthorizedStaff();
+      allow create: if hasVerifiedEmail()
+        && isValidId(surgeryId)
+        && isValidSurgery(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdByEmail == authEmail()
+        && incoming().updatedByEmail == authEmail()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedEditor();
+      allow update: if hasVerifiedEmail()
+        && isValidId(surgeryId)
+        && isValidSurgery(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdByEmail == existing().createdByEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByEmail == authEmail()
+        && incoming().updatedAt == request.time
+        && isAuthorizedEditor()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'caseId',
+          'surgeryDate',
+          'patientName',
+          'patientPhone',
+          'patientPhoneCountry',
+          'referredBy',
+          'surgeonName',
+          'assistantName',
+          'startTime',
+          'durationMinutes',
+          'procedureType',
+          'procedureOther',
+          'status',
+          'graftCount',
+          'ratePerGraft',
+          'totalCharges',
+          'advancePayment',
+          'remainingBalance',
+          'remarks',
+          'updatedByEmail',
+          'updatedAt'
+        ])
+        && (isAdmin() || existing().status != 'Cancelled');
+      allow delete: if hasVerifiedEmail() && isValidId(surgeryId) && isAdmin();
+    }
+
+    // Collection: /publicSlots/{slotId} (Non-PII schedule slots visible to passwordless visitors)
+    match /publicSlots/{slotId} {
+      allow get: if isValidId(slotId);
+      allow list: if resource.data.surgeryDate is string;
+      allow create: if hasVerifiedEmail()
+        && isValidId(slotId)
+        && isValidPublicSlot(incoming())
+        && incoming().updatedAt == request.time
+        && isAuthorizedEditor();
+      allow update: if hasVerifiedEmail()
+        && isValidId(slotId)
+        && isValidPublicSlot(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'surgeryDate',
+          'startTime',
+          'durationMinutes',
+          'surgeonName',
+          'procedureType',
+          'status',
+          'updatedAt'
+        ])
+        && isAuthorizedEditor();
+      allow delete: if hasVerifiedEmail() && isValidId(slotId) && isAdmin();
+    }
+
+    // Collection: /settings/{settingId} (Singleton clinic config)
+    match /settings/{settingId} {
+      allow get: if settingId == 'clinic' && isAuthorizedStaff();
+      allow list: if false;
+      allow create: if hasVerifiedEmail()
+        && settingId == 'clinic'
+        && isValidClinicSettings(incoming())
+        && incoming().updatedByEmail == authEmail()
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if hasVerifiedEmail()
+        && settingId == 'clinic'
+        && isValidClinicSettings(incoming())
+        && incoming().updatedByEmail == authEmail()
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'clinicName',
+          'currency',
+          'defaultRatePerGraft',
+          'defaultDurationMinutes',
+          'openHour',
+          'closeHour',
+          'updatedByEmail',
+          'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if false;
+    }
+  }
+}
