@@ -7,20 +7,20 @@
 
   --color-brand: #232C8A;
   --color-brand-hover: #1A226F;
-  --color-brand-soft: #EEF0FA;
-  --color-brand-border: #D2D7EE;
+  --color-brand-soft: #E8ECFA;
+  --color-brand-border: #C4CDEC;
 
-  --color-accent-red: #D92228;
-  --color-accent-red-soft: #FEF2F2;
-  --color-accent-red-border: #F5C2C4;
+  --color-accent-red: #E31E24;
+  --color-accent-red-soft: #FDEEEF;
+  --color-accent-red-border: #F4B9BC;
 
-  --color-canvas: #F6F7F9;
+  --color-canvas: #ECEFF7;
   --color-surface: #FFFFFF;
-  --color-line: #E2E6EC;
-  --color-line-subtle: #EDF0F4;
+  --color-line: #D5DCEF;
+  --color-line-subtle: #E6EAF4;
   --color-ink: #181E2E;
-  --color-ink-muted: #586276;
-  --color-ink-subtle: #7B8599;
+  --color-ink-muted: #525E76;
+  --color-ink-subtle: #738099;
 }
 
 html,

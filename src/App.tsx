@@ -3,8 +3,10 @@ import {
   addDays,
   addMonths,
   addWeeks,
+  endOfMonth,
   endOfWeek,
   format,
+  startOfMonth,
   startOfWeek,
   subDays,
   subMonths,
@@ -46,6 +48,7 @@ import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_CLINIC_DOCTORS,
   DEFAULT_CLINIC_SETTINGS,
+  SURGEON_COLORS,
   type AppSection,
   type CalendarMode,
   type ClinicSettings,
@@ -67,9 +70,11 @@ import {
 } from './lib/firebase';
 import {
   buildConflictMap,
+  calculateFinancials,
   detectConflicts,
   formatDuration,
   formatTimeRange,
+  generateCaseId,
   normalizeEmail,
 } from './lib/validation';
 import { exportSurgeriesExcel } from './lib/exportExcel';
@@ -83,6 +88,7 @@ import { SurgeonsView } from './components/SurgeonsView';
 import { TeamAccessView } from './components/TeamAccessView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
+import { TomorrowNotifications } from './components/TomorrowNotifications';
 
 interface ToastState {
   message: string;
@@ -133,7 +139,7 @@ function ClinicApp() {
   const [accessChecked, setAccessChecked] = useState(false);
 
   const [section, setSection] = useState<AppSection>('calendar');
-  const [calendarMode, setCalendarMode] = useState<CalendarMode>('month');
+  const [calendarMode, setCalendarMode] = useState<CalendarMode>('day');
   const [currentDate, setCurrentDate] = useState<Date>(() => new Date());
   const [calendarSurgeonFilter, setCalendarSurgeonFilter] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -152,6 +158,7 @@ function ClinicApp() {
   const [modalInitialTime, setModalInitialTime] = useState<string | undefined>('09:00');
   const [prefillPatient, setPrefillPatient] = useState<PrefillPatient | null>(null);
   const [savingSurgery, setSavingSurgery] = useState(false);
+  const [addingSample, setAddingSample] = useState(false);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -404,6 +411,33 @@ function ClinicApp() {
     return calendarEntries.filter((s) => s.surgeonName === calendarSurgeonFilter);
   }, [calendarEntries, calendarSurgeonFilter]);
 
+  // Count active (non-cancelled) appointments per doctor for the currently selected Day / Week / Month
+  const doctorCountsInRange = useMemo(() => {
+    const startStr =
+      calendarMode === 'day'
+        ? format(currentDate, 'yyyy-MM-dd')
+        : calendarMode === 'week'
+        ? format(startOfWeek(currentDate, { weekStartsOn: 0 }), 'yyyy-MM-dd')
+        : format(startOfMonth(currentDate), 'yyyy-MM-dd');
+    const endStr =
+      calendarMode === 'day'
+        ? startStr
+        : calendarMode === 'week'
+        ? format(endOfWeek(currentDate, { weekStartsOn: 0 }), 'yyyy-MM-dd')
+        : format(endOfMonth(currentDate), 'yyyy-MM-dd');
+
+    const map = new Map<string, number>();
+    let total = 0;
+    for (const entry of calendarEntries) {
+      if (entry.status === 'Cancelled') continue;
+      if (entry.surgeryDate < startStr || entry.surgeryDate > endStr) continue;
+      const key = entry.surgeonName.trim().toLowerCase();
+      map.set(key, (map.get(key) || 0) + 1);
+      total += 1;
+    }
+    return { map, total };
+  }, [calendarEntries, calendarMode, currentDate]);
+
   // Merge saved Firestore surgeons with the clinic's 3 default doctors so they are always selectable & color-coded
   const effectiveSurgeons = useMemo<Surgeon[]>(() => {
     const existingNames = new Set(surgeons.map((s) => s.name.trim().toLowerCase()));
@@ -608,6 +642,193 @@ function ClinicApp() {
     }
   };
 
+  const demoCases = useMemo(
+    () => surgeries.filter((s) => s.referredBy === 'Demo Preview'),
+    [surgeries]
+  );
+
+  const handleLoadDemoDay = useCallback(async () => {
+    if (!user || !userEmail || !canEdit || addingSample) return;
+    setAddingSample(true);
+    try {
+      const sampleDate = '2026-12-30';
+      const ratePerGraft = Number.isFinite(settings.defaultRatePerGraft)
+        ? settings.defaultRatePerGraft
+        : 1.5;
+
+      const demoSpecs: Array<{
+        patientName: string;
+        patientPhone: string;
+        surgeonName: string;
+        startTime: string;
+        durationMinutes: number;
+        procedureType: Surgery['procedureType'];
+        status: Surgery['status'];
+        graftCount: number;
+        remarks: string;
+      }> = [
+        {
+          patientName: 'Ahmed Raza (Demo)',
+          patientPhone: '+923001110001',
+          surgeonName: 'Dr. M Humayun Mohmand',
+          startTime: '09:00',
+          durationMinutes: 180,
+          procedureType: 'FUE (Head / Scalp)',
+          status: 'Confirmed',
+          graftCount: 2500,
+          remarks: 'Demo preview case — Dr. M Humayun Mohmand (Morning). Edit or delete anytime.',
+        },
+        {
+          patientName: 'Bilal Khan (Demo)',
+          patientPhone: '+923001110002',
+          surgeonName: 'Dr. M Humayun Mohmand',
+          startTime: '13:30',
+          durationMinutes: 180,
+          procedureType: 'FUT + FUE',
+          status: 'Scheduled',
+          graftCount: 3200,
+          remarks: 'Demo preview case — Dr. M Humayun Mohmand (Afternoon). Edit or delete anytime.',
+        },
+        {
+          patientName: 'Usman Tariq (Demo)',
+          patientPhone: '+923001110003',
+          surgeonName: 'Dr. Shahrukh Mohmand',
+          startTime: '09:30',
+          durationMinutes: 180,
+          procedureType: 'FUE Beard',
+          status: 'Confirmed',
+          graftCount: 1800,
+          remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Morning). Edit or delete anytime.',
+        },
+        {
+          patientName: 'Saad Mahmood (Demo)',
+          patientPhone: '+923001110004',
+          surgeonName: 'Dr. Shahrukh Mohmand',
+          startTime: '14:00',
+          durationMinutes: 150,
+          procedureType: 'Scar Revision',
+          status: 'Scheduled',
+          graftCount: 800,
+          remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Afternoon). Edit or delete anytime.',
+        },
+        {
+          patientName: 'Faisal Qureshi (Demo)',
+          patientPhone: '+923001110005',
+          surgeonName: 'Dr. Zehra Aslam',
+          startTime: '10:00',
+          durationMinutes: 180,
+          procedureType: 'FUE Head + Chin',
+          status: 'Confirmed',
+          graftCount: 2800,
+          remarks: 'Demo preview case — Dr. Zehra Aslam (Morning). Edit or delete anytime.',
+        },
+        {
+          patientName: 'Hamza Siddiqui (Demo)',
+          patientPhone: '+923001110006',
+          surgeonName: 'Dr. Zehra Aslam',
+          startTime: '14:30',
+          durationMinutes: 180,
+          procedureType: 'FUE Mustache',
+          status: 'Rescheduled',
+          graftCount: 600,
+          remarks: 'Demo preview case — Dr. Zehra Aslam (Afternoon). Edit or delete anytime.',
+        },
+      ];
+
+      const existingKeys = new Set(
+        surgeries
+          .filter((s) => s.surgeryDate === sampleDate && s.referredBy === 'Demo Preview')
+          .map((s) => `${s.surgeonName}|${s.startTime}`)
+      );
+
+      const toInsert = demoSpecs.filter(
+        (item) => !existingKeys.has(`${item.surgeonName}|${item.startTime}`)
+      );
+
+      if (toInsert.length === 0) {
+        setCurrentDate(new Date('2026-12-30T12:00:00'));
+        setCalendarMode('day');
+        showToast('All 6 demo appointments are already loaded on Dec 30');
+        return;
+      }
+
+      const batch = writeBatch(db);
+      for (const spec of toInsert) {
+        const base = calculateFinancials(spec.graftCount, ratePerGraft, 0);
+        const advancePayment = Math.round(base.totalCharges * 0.3);
+        const { totalCharges, remainingBalance } = calculateFinancials(
+          spec.graftCount,
+          ratePerGraft,
+          advancePayment
+        );
+        const docId = doc(collection(db, 'surgeries')).id;
+        batch.set(doc(db, 'surgeries', docId), {
+          caseId: generateCaseId(sampleDate),
+          surgeryDate: sampleDate,
+          startTime: spec.startTime,
+          durationMinutes: spec.durationMinutes,
+          patientName: spec.patientName,
+          patientPhone: spec.patientPhone,
+          patientPhoneCountry: 'PK',
+          referredBy: 'Demo Preview',
+          surgeonName: spec.surgeonName,
+          assistantName: '',
+          procedureType: spec.procedureType,
+          procedureOther: '',
+          status: spec.status,
+          graftCount: spec.graftCount,
+          ratePerGraft,
+          totalCharges,
+          advancePayment,
+          remainingBalance,
+          remarks: spec.remarks,
+          createdByUid: user.uid,
+          createdByEmail: userEmail,
+          updatedByEmail: userEmail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        batch.set(doc(db, 'publicSlots', docId), {
+          surgeryDate: sampleDate,
+          startTime: spec.startTime,
+          durationMinutes: spec.durationMinutes,
+          surgeonName: spec.surgeonName,
+          procedureType: spec.procedureType,
+          status: spec.status,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+      setCurrentDate(new Date('2026-12-30T12:00:00'));
+      setCalendarMode('day');
+      showToast(`Added ${toInsert.length} demo appointments on Dec 30 (2 per doctor)`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, 'surgeries');
+    } finally {
+      setAddingSample(false);
+    }
+  }, [user, userEmail, canEdit, addingSample, settings.defaultRatePerGraft, surgeries, showToast]);
+
+  const handleClearDemoCases = useCallback(async () => {
+    if (!isAdmin || demoCases.length === 0 || addingSample) return;
+    setAddingSample(true);
+    try {
+      const batch = writeBatch(db);
+      for (const c of demoCases) {
+        batch.delete(doc(db, 'surgeries', c.id));
+        batch.delete(doc(db, 'publicSlots', c.id));
+      }
+      await batch.commit();
+      showToast(`Removed ${demoCases.length} demo appointments`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'surgeries');
+    } finally {
+      setAddingSample(false);
+    }
+  }, [isAdmin, demoCases, addingSample, showToast]);
+
   const handleAddSurgeon = async (payload: {
     name: string;
     title: string;
@@ -732,16 +953,16 @@ function ClinicApp() {
   }, [calendarMode, currentDate]);
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9] flex flex-col">
-      {/* Compact Streamlined Calendar-First Top Bar */}
-      <header className="sticky top-0 z-30 bg-white border-b border-[#E2E6EC] px-3 sm:px-5 h-14 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+    <div className="min-h-screen bg-[#ECEFF7] flex flex-col">
+      {/* Compact HTI Navy Header with Crimson Logo Accent */}
+      <header className="sticky top-0 z-30 bg-[#1E2677] border-b-[3px] border-[#E31E24] px-3 sm:px-5 h-14 flex items-center justify-between gap-2 sm:gap-4 shrink-0 shadow-sm">
         {/* Left: Logo + Back/Title */}
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           {section !== 'calendar' ? (
             <button
               type="button"
               onClick={() => setSection('calendar')}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#232C8A] hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white whitespace-nowrap"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">Calendar</span>
@@ -750,10 +971,10 @@ function ClinicApp() {
             <button
               type="button"
               onClick={() => setCurrentDate(new Date())}
-              className="flex items-center gap-2 min-w-0"
+              className="flex items-center gap-2.5 min-w-0"
             >
-              <BrandLogo className="w-8 h-8" />
-              <span className="font-display text-sm sm:text-base font-bold text-[#181E2E] tracking-tight whitespace-nowrap">
+              <BrandLogo className="w-8 h-8 border-transparent shadow-xs" />
+              <span className="font-display text-sm sm:text-base font-bold text-white tracking-tight whitespace-nowrap">
                 HTI Calendar
               </span>
             </button>
@@ -765,9 +986,9 @@ function ClinicApp() {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="hidden md:flex items-center gap-2 flex-1 max-w-sm px-3 py-1.5 text-xs text-[#586276] bg-[#F6F7F9] border border-[#E2E6EC] hover:border-[#232C8A] rounded-lg transition-colors text-left"
+            className="hidden md:flex items-center gap-2 flex-1 max-w-sm px-3 py-1.5 text-xs text-white/85 bg-white/12 border border-white/20 hover:bg-white/20 rounded-lg transition-colors text-left"
           >
-            <Search className="w-3.5 h-3.5 text-[#7B8599] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-white/75 shrink-0" />
             <span className="truncate">Search name, phone ID, or Case ID...</span>
           </button>
         )}
@@ -778,7 +999,7 @@ function ClinicApp() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="md:hidden p-2 text-[#334155] hover:bg-[#F6F7F9] rounded-lg border border-[#E2E6EC]"
+              className="md:hidden p-2 text-white bg-white/10 hover:bg-white/20 rounded-lg border border-white/20"
               aria-label="Search patient or phone ID"
               title="Search patient, phone ID, or Case ID"
             >
@@ -786,7 +1007,19 @@ function ClinicApp() {
             </button>
           )}
 
-          <PWAInstallButton compact />
+          <TomorrowNotifications
+            entries={calendarEntries}
+            surgeons={effectiveSurgeons}
+            visitorMode={isVisitorMode}
+            onOpenSurgery={handleOpenSurgery}
+            onViewTomorrow={(tomorrowDate) => {
+              setSection('calendar');
+              setCurrentDate(tomorrowDate);
+              setCalendarMode('day');
+            }}
+          />
+
+          <PWAInstallButton compact onDark />
 
           {isAuthorized && (
             <button
@@ -799,7 +1032,7 @@ function ClinicApp() {
                   `HTI-Surgery-Calendar-${new Date().toISOString().slice(0, 10)}.xlsx`
                 )
               }
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#15803D] bg-white border border-[#BBF7D0] hover:bg-[#F0FDF4] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#15803D] bg-white border border-transparent hover:bg-[#F0FDF4] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
               title="Download full Excel sheet (.xlsx)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -811,7 +1044,7 @@ function ClinicApp() {
             <button
               type="button"
               onClick={() => handleOpenCreate()}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-[#232C8A] hover:bg-[#1A226F] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#E31E24] hover:bg-[#C8191E] rounded-lg transition-colors whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add</span>
@@ -823,7 +1056,7 @@ function ClinicApp() {
               type="button"
               disabled={signingIn || roleLoading}
               onClick={handleSignIn}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#232C8A] hover:bg-[#1A226F] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1E2677] bg-white hover:bg-[#EEF1FC] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>{signingIn ? 'Signing in...' : user ? 'Switch Gmail' : 'Admin Sign In'}</span>
@@ -833,7 +1066,7 @@ function ClinicApp() {
               <button
                 type="button"
                 onClick={() => setMenuOpen((o) => !o)}
-                className="p-1.5 text-[#334155] hover:bg-[#F6F7F9] rounded-lg border border-[#E2E6EC]"
+                className="p-1.5 text-white bg-white/10 hover:bg-white/20 rounded-lg border border-white/20"
                 aria-label="More options"
               >
                 <MoreVertical className="w-4 h-4" />
@@ -841,11 +1074,11 @@ function ClinicApp() {
 
               {menuOpen && (
                 <div className="absolute right-0 top-full mt-1.5 w-60 bg-white border border-[#D5DBE5] rounded-xl shadow-lg overflow-hidden z-50">
-                  <div className="px-3.5 py-2.5 border-b border-[#EDF0F4] bg-[#FAFBFC]">
+                  <div className="px-3.5 py-2.5 border-b border-[#EDF0F4] bg-[#F4F6FC]">
                     <div className="text-xs font-semibold text-[#181E2E] truncate">
                       {myStaffRecord?.name || user?.displayName || 'Clinic Staff'}
                     </div>
-                    <div className="text-[11px] font-mono text-[#586276] truncate">{userEmail}</div>
+                    <div className="text-[11px] font-mono text-[#525E76] truncate">{userEmail}</div>
                     <div className="text-[11px] font-medium text-[#232C8A] capitalize mt-0.5">
                       {effectiveRole} access
                     </div>
@@ -857,9 +1090,9 @@ function ClinicApp() {
                         setSection('calendar');
                         setMenuOpen(false);
                       }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-[#F6F7F9] text-[#181E2E] flex items-center gap-2.5"
+                      className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
                     >
-                      <Search className="w-3.5 h-3.5 text-[#586276]" />
+                      <Search className="w-3.5 h-3.5 text-[#525E76]" />
                       <span>Calendar View</span>
                     </button>
                     <button
@@ -868,9 +1101,9 @@ function ClinicApp() {
                         setSection('ledger');
                         setMenuOpen(false);
                       }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-[#F6F7F9] text-[#181E2E] flex items-center gap-2.5"
+                      className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
                     >
-                      <Table2 className="w-3.5 h-3.5 text-[#586276]" />
+                      <Table2 className="w-3.5 h-3.5 text-[#525E76]" />
                       <span>Full Table / Ledger</span>
                     </button>
                     <button
@@ -879,9 +1112,9 @@ function ClinicApp() {
                         setSection('surgeons');
                         setMenuOpen(false);
                       }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-[#F6F7F9] text-[#181E2E] flex items-center gap-2.5"
+                      className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
                     >
-                      <UserCheck className="w-3.5 h-3.5 text-[#586276]" />
+                      <UserCheck className="w-3.5 h-3.5 text-[#525E76]" />
                       <span>Surgeons Directory</span>
                     </button>
                     {isAdmin && (
@@ -891,9 +1124,9 @@ function ClinicApp() {
                           setSection('team');
                           setMenuOpen(false);
                         }}
-                        className="w-full text-left px-3.5 py-2 hover:bg-[#F6F7F9] text-[#181E2E] flex items-center gap-2.5"
+                        className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
                       >
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#586276]" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#525E76]" />
                         <span>Team Access (Gmail)</span>
                       </button>
                     )}
@@ -903,11 +1136,37 @@ function ClinicApp() {
                         setSection('settings');
                         setMenuOpen(false);
                       }}
-                      className="w-full text-left px-3.5 py-2 hover:bg-[#F6F7F9] text-[#181E2E] flex items-center gap-2.5"
+                      className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
                     >
-                      <Settings className="w-3.5 h-3.5 text-[#586276]" />
+                      <Settings className="w-3.5 h-3.5 text-[#525E76]" />
                       <span>Clinic Settings</span>
                     </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={addingSample}
+                        onClick={async () => {
+                          setMenuOpen(false);
+                          await handleLoadDemoDay();
+                        }}
+                        className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#232C8A] font-medium disabled:opacity-50"
+                      >
+                        Load 6 Demo Cases (Dec 30)
+                      </button>
+                    )}
+                    {isAdmin && demoCases.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={addingSample}
+                        onClick={async () => {
+                          setMenuOpen(false);
+                          await handleClearDemoCases();
+                        }}
+                        className="w-full text-left px-3.5 py-2 hover:bg-[#FEF2F2] text-[#D92228] font-medium disabled:opacity-50"
+                      >
+                        Remove Demo Cases ({demoCases.length})
+                      </button>
+                    )}
                     {isAdmin && surgeries.length > 0 && (
                       <button
                         type="button"
@@ -915,7 +1174,7 @@ function ClinicApp() {
                           setMenuOpen(false);
                           await handleSyncPublicSlots();
                         }}
-                        className="w-full text-left px-3.5 py-2 hover:bg-[#F6F7F9] text-[#232C8A] font-medium"
+                        className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#232C8A] font-medium"
                       >
                         Sync Visitor Calendar Slots
                       </button>
@@ -956,7 +1215,7 @@ function ClinicApp() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 p-3 sm:p-5 max-w-[1600px] w-full mx-auto space-y-3.5">
+      <main className="flex-1 p-3 sm:p-5 max-w-[1600px] w-full mx-auto space-y-3">
         {section === 'calendar' && (
           <>
             {/* Compact Calendar Navigation Row */}
@@ -965,15 +1224,15 @@ function ClinicApp() {
                 <button
                   type="button"
                   onClick={() => setCurrentDate(new Date())}
-                  className="px-2.5 py-1.5 text-xs font-medium text-[#181E2E] bg-white border border-[#D5DBE5] hover:bg-[#F6F7F9] rounded-lg whitespace-nowrap"
+                  className="px-2.5 py-1.5 text-xs font-medium text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] rounded-lg whitespace-nowrap transition-colors"
                 >
                   Today
                 </button>
-                <div className="inline-flex items-center bg-white border border-[#D5DBE5] rounded-lg overflow-hidden">
+                <div className="inline-flex items-center bg-white border border-[#C8D1E8] rounded-lg overflow-hidden">
                   <button
                     type="button"
                     onClick={() => handleStepDate(-1)}
-                    className="p-1.5 text-[#586276] hover:text-[#181E2E] hover:bg-[#F6F7F9] border-r border-[#E2E6EC]"
+                    className="p-1.5 text-[#525E76] hover:text-[#1E2677] hover:bg-[#EEF1FC] border-r border-[#DCE2F4]"
                     aria-label="Previous"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -981,20 +1240,20 @@ function ClinicApp() {
                   <button
                     type="button"
                     onClick={() => handleStepDate(1)}
-                    className="p-1.5 text-[#586276] hover:text-[#181E2E] hover:bg-[#F6F7F9]"
+                    className="p-1.5 text-[#525E76] hover:text-[#1E2677] hover:bg-[#EEF1FC]"
                     aria-label="Next"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
-                <h1 className="font-display text-sm sm:text-lg font-bold text-[#181E2E] ml-0.5 whitespace-nowrap">
+                <h1 className="font-display text-sm sm:text-lg font-bold text-[#1E2677] ml-0.5 whitespace-nowrap">
                   {dateRangeLabel}
                 </h1>
               </div>
 
               <div className="flex items-center gap-2">
                 {isVisitorMode && (
-                  <span className="hidden sm:inline-flex items-center gap-1 text-xs text-[#586276] mr-1">
+                  <span className="hidden sm:inline-flex items-center gap-1 text-xs text-[#525E76] mr-1">
                     <Lock className="w-3 h-3" />
                     <span>Visitor view (slots only)</span>
                   </span>
@@ -1004,19 +1263,22 @@ function ClinicApp() {
                   <select
                     value={calendarSurgeonFilter}
                     onChange={(e) => setCalendarSurgeonFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs bg-white border border-[#D5DBE5] rounded-lg text-[#334155] focus:outline-none focus:border-[#232C8A] max-w-[140px]"
+                    className="px-2.5 py-1.5 text-xs bg-white border border-[#C8D1E8] rounded-lg text-[#1E2677] font-medium focus:outline-none focus:border-[#232C8A] max-w-[185px]"
                   >
-                    <option value="">All surgeons</option>
-                    {uniqueSurgeonNames.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
+                    <option value="">All surgeons ({doctorCountsInRange.total})</option>
+                    {uniqueSurgeonNames.map((name) => {
+                      const count = doctorCountsInRange.map.get(name.trim().toLowerCase()) || 0;
+                      return (
+                        <option key={name} value={name}>
+                          {name} ({count})
+                        </option>
+                      );
+                    })}
                   </select>
                 )}
 
                 <div
-                  className="inline-flex items-center p-0.5 bg-[#E9ECF2] rounded-lg"
+                  className="inline-flex items-center p-0.5 bg-[#DCE2F4] rounded-lg"
                   role="tablist"
                   aria-label="Calendar view mode"
                 >
@@ -1029,8 +1291,8 @@ function ClinicApp() {
                       onClick={() => setCalendarMode(m)}
                       className={`px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md capitalize transition-colors whitespace-nowrap ${
                         calendarMode === m
-                          ? 'bg-white text-[#181E2E] shadow-xs'
-                          : 'text-[#586276] hover:text-[#181E2E]'
+                          ? 'bg-white text-[#1E2677] shadow-xs font-semibold'
+                          : 'text-[#525E76] hover:text-[#1E2677]'
                       }`}
                     >
                       {m}
@@ -1040,8 +1302,84 @@ function ClinicApp() {
               </div>
             </div>
 
+            {/* Clean Unboxed Doctor Color Legend with Appointment Counts */}
+            {effectiveSurgeons.some((s) => s.active) && (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs text-[#525E76]">
+                {effectiveSurgeons
+                  .filter((s) => s.active)
+                  .map((s) => {
+                    const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
+                    const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
+                    const isSelected = calendarSurgeonFilter === s.name;
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() =>
+                          setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
+                        }
+                        className={`inline-flex items-center gap-1.5 transition-opacity hover:text-[#1E2677] whitespace-nowrap ${
+                          calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
+                        }`}
+                      >
+                        <span className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${palette.swatch}`} />
+                        <span className={isSelected ? 'font-semibold text-[#1E2677]' : 'text-[#334155]'}>
+                          {s.name}{' '}
+                          <span
+                            className={`font-mono tabular-nums font-semibold ${
+                              count > 0 ? 'text-[#1E2677]' : 'text-[#738099]'
+                            }`}
+                          >
+                            ({count})
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
+
+            {/* Demo Schedule Bar for Authorized Admin/Editor (Dec 30: 3 doctors x 2 appointments) */}
+            {!dataLoading && canEdit && surgeries.filter((s) => s.surgeryDate === '2026-12-30').length < 6 && (
+              <div className="bg-[#E8ECFA] border border-[#C4CDEC] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+                <span className="text-xs text-[#1E2677]">
+                  Preview all 3 doctors on <strong className="font-semibold">Dec 30</strong> with 2
+                  appointments each (6 total cases — edit or remove anytime).
+                </span>
+                <button
+                  type="button"
+                  disabled={addingSample}
+                  onClick={handleLoadDemoDay}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#232C8A] hover:bg-[#1A226F] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{addingSample ? 'Adding...' : 'Load 6 Demo Cases (Dec 30)'}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Quick notice for clearing demo cases when previewing */}
+            {!dataLoading && isAdmin && demoCases.length > 0 && (
+              <div className="bg-white border border-[#D2D9EC] rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#525E76]">
+                <span>
+                  Showing <strong className="text-[#1E2677]">{demoCases.length} demo preview</strong>{' '}
+                  appointments on Dec 30. Switch between <strong className="text-[#1E2677]">Day</strong>,{' '}
+                  <strong className="text-[#1E2677]">Week</strong>, and{' '}
+                  <strong className="text-[#1E2677]">Month</strong> views to inspect the layout.
+                </span>
+                <button
+                  type="button"
+                  disabled={addingSample}
+                  onClick={handleClearDemoCases}
+                  className="font-semibold text-[#D92228] hover:underline whitespace-nowrap disabled:opacity-50"
+                >
+                  Remove Demo Cases
+                </button>
+              </div>
+            )}
+
             {dataLoading ? (
-              <div className="bg-white border border-[#E2E6EC] rounded-xl p-14 text-center text-sm text-[#586276]">
+              <div className="bg-white border border-[#D2D9EC] rounded-xl p-14 text-center text-sm text-[#525E76]">
                 Loading calendar...
               </div>
             ) : (

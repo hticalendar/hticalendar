@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { Download, Share, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
-export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
+export function PWAInstallButton({
+  compact = false,
+  onDark = false,
+}: {
+  compact?: boolean;
+  onDark?: boolean;
+}) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
@@ -21,15 +27,17 @@ export function PWAInstallButton({ compact = false }: { compact?: boolean }) {
       <button
         type="button"
         onClick={handleClick}
-        className={`inline-flex items-center gap-1.5 rounded-lg border border-[#D5DBE5] bg-white text-[#181E2E] hover:bg-[#F6F7F9] transition-colors whitespace-nowrap shrink-0 ${
-          compact ? 'px-2.5 py-1.5 text-xs font-medium' : 'px-3 py-2 text-xs font-medium'
-        }`}
+        className={`inline-flex items-center gap-1.5 rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+          onDark
+            ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+            : 'border-[#D5DBE5] bg-white text-[#181E2E] hover:bg-[#F6F7F9]'
+        } ${compact ? 'px-2.5 py-1.5 text-xs font-medium' : 'px-3 py-2 text-xs font-medium'}`}
         title="Install HTI Calendar on your phone or desktop"
       >
         {isInstallable ? (
-          <Download className="w-3.5 h-3.5 text-[#232C8A]" />
+          <Download className={`w-3.5 h-3.5 ${onDark ? 'text-white' : 'text-[#232C8A]'}`} />
         ) : (
-          <Smartphone className="w-3.5 h-3.5 text-[#232C8A]" />
+          <Smartphone className={`w-3.5 h-3.5 ${onDark ? 'text-white' : 'text-[#232C8A]'}`} />
         )}
         <span className={compact ? 'hidden sm:inline' : ''}>Install App</span>
       </button>

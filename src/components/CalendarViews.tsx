@@ -145,25 +145,28 @@ export function CalendarViews({
     }
 
     return (
-      <div className="bg-white border border-[#E2E6EC] rounded-xl overflow-hidden">
-        <div className="grid grid-cols-7 border-b border-[#E2E6EC] bg-[#FAFBFC]">
-          {WEEKDAY_HEADERS.map((label) => (
+      <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
+        <div className="grid grid-cols-7 border-b border-[#D2D9EC] bg-[#E6EBF8]">
+          {WEEKDAY_HEADERS.map((label, idx) => (
             <div
               key={label}
-              className="px-2 sm:px-3 py-2.5 text-xs font-medium text-[#586276] text-left"
+              className={`px-2 sm:px-3 py-2.5 text-xs font-semibold text-left ${
+                idx === 0 || idx === 6 ? 'text-[#A0212A]' : 'text-[#1E2677]'
+              }`}
             >
               {label}
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 divide-x divide-y divide-[#EDF0F4]">
+        <div className="grid grid-cols-7 divide-x divide-y divide-[#E3E7F3]">
           {days.map((day) => {
             const dateStr = format(day, 'yyyy-MM-dd');
             const dayCases = surgeriesByDate.get(dateStr) || [];
             const activeCases = dayCases.filter((c) => c.status !== 'Cancelled');
             const inMonth = isSameMonth(day, currentDate);
             const today = isToday(day);
+            const isWeekend = day.getDay() === 0 || day.getDay() === 6;
             const isDropTarget = dragOverDate === dateStr;
             const hasConflict = activeCases.some((c) => conflictMap.has(c.id));
 
@@ -177,22 +180,26 @@ export function CalendarViews({
                 onDrop={(e) => handleDrop(e, dateStr)}
                 className={`min-h-[118px] sm:min-h-[136px] p-1.5 sm:p-2 flex flex-col group transition-colors ${
                   isDropTarget
-                    ? 'bg-[#EEF0FA]'
-                    : inMonth
-                    ? 'bg-white'
-                    : 'bg-[#FAFBFC]'
+                    ? 'bg-[#DDE4FA]'
+                    : today
+                    ? 'bg-[#EEF1FC]'
+                    : !inMonth
+                    ? 'bg-[#F3F5FA]'
+                    : isWeekend
+                    ? 'bg-[#F8F9FD]'
+                    : 'bg-white'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 mb-1.5">
                   <button
                     type="button"
                     onClick={() => onSwitchToDay(day)}
-                    className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-md text-xs font-mono tabular-nums font-medium transition-colors ${
+                    className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors ${
                       today
-                        ? 'bg-[#232C8A] text-white'
+                        ? 'bg-[#E31E24] text-white shadow-xs'
                         : inMonth
-                        ? 'text-[#181E2E] hover:bg-[#EEF0FA]'
-                        : 'text-[#98A2B3] hover:bg-[#EDF0F4]'
+                        ? 'text-[#1E2677] hover:bg-[#E5E9FA]'
+                        : 'text-[#94A0B8] hover:bg-[#E6EAF4]'
                     }`}
                     title={`Open day view for ${format(day, 'MMM d, yyyy')}`}
                   >
@@ -223,10 +230,11 @@ export function CalendarViews({
                 </div>
 
                 <div className="space-y-1 flex-1 min-w-0">
-                  {dayCases.slice(0, 3).map((s) => {
+                  {dayCases.slice(0, 6).map((s) => {
                     const palette = getSurgeonPalette(s.surgeonName, surgeons);
                     const hasRowConflict = conflictMap.has(s.id);
                     const isCancelled = s.status === 'Cancelled';
+                    const compact = dayCases.length > 3;
 
                     return (
                       <button
@@ -236,7 +244,9 @@ export function CalendarViews({
                         onDragStart={(e) => handleDragStart(e, s)}
                         onDragEnd={handleDragEnd}
                         onClick={() => onOpenSurgery(s)}
-                        className={`w-full text-left px-1.5 py-1 rounded border text-[11px] leading-tight transition-colors ${
+                        className={`w-full text-left rounded border leading-tight transition-colors ${
+                          compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-1 text-[11px]'
+                        } ${
                           hasRowConflict
                             ? 'bg-[#FEF2F2] border-[#F0B8BA] text-[#7F1D1D] hover:bg-[#FDE4E4]'
                             : isCancelled
@@ -244,31 +254,52 @@ export function CalendarViews({
                             : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.97]`
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="font-mono tabular-nums font-medium shrink-0">
-                            {formatTime12h(s.startTime).replace(' AM', 'a').replace(' PM', 'p')}
-                          </span>
-                          {hasRowConflict && (
-                            <AlertTriangle className="w-3 h-3 text-[#D92228] shrink-0" />
-                          )}
-                        </div>
-                        <div className="font-medium truncate">
-                          {visitorMode ? 'Booked Slot' : s.patientName}
-                        </div>
-                        <div className="hidden sm:block text-[10px] opacity-80 truncate">
-                          {formatProcedureShort(s.procedureType, s.procedureOther)} · {s.surgeonName}
-                        </div>
+                        {compact ? (
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-[2px] shrink-0 ${
+                                hasRowConflict ? 'bg-[#D92228]' : palette.swatch
+                              }`}
+                            />
+                            <span className="font-mono tabular-nums font-medium shrink-0">
+                              {formatTime12h(s.startTime).replace(':00 ', '').replace(' AM', 'a').replace(' PM', 'p')}
+                            </span>
+                            <span className="font-medium truncate">
+                              {visitorMode ? s.surgeonName.replace(/^Dr\.\s*/i, '') : s.patientName}
+                            </span>
+                            {hasRowConflict && (
+                              <AlertTriangle className="w-2.5 h-2.5 text-[#D92228] shrink-0 ml-auto" />
+                            )}
+                          </div>
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-mono tabular-nums font-medium shrink-0">
+                                {formatTime12h(s.startTime).replace(' AM', 'a').replace(' PM', 'p')}
+                              </span>
+                              {hasRowConflict && (
+                                <AlertTriangle className="w-3 h-3 text-[#D92228] shrink-0" />
+                              )}
+                            </div>
+                            <div className="font-medium truncate">
+                              {visitorMode ? 'Booked Slot' : s.patientName}
+                            </div>
+                            <div className="hidden sm:block text-[10px] opacity-80 truncate">
+                              {formatProcedureShort(s.procedureType, s.procedureOther)} · {s.surgeonName}
+                            </div>
+                          </>
+                        )}
                       </button>
                     );
                   })}
 
-                  {dayCases.length > 3 && (
+                  {dayCases.length > 6 && (
                     <button
                       type="button"
                       onClick={() => onSwitchToDay(day)}
                       className="w-full text-left px-1.5 py-0.5 text-[11px] font-medium text-[#232C8A] hover:underline"
                     >
-                      +{dayCases.length - 3} more
+                      +{dayCases.length - 6} more
                     </button>
                   )}
                 </div>
@@ -292,12 +323,12 @@ export function CalendarViews({
     const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
     return (
-      <div className="bg-white border border-[#E2E6EC] rounded-xl overflow-hidden">
+      <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <div className="min-w-[820px]">
             {/* Sticky day header */}
-            <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-[#E2E6EC] bg-[#FAFBFC]">
-              <div className="p-2 text-[11px] font-mono text-[#7B8599] flex items-end justify-center">
+            <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-[#D2D9EC] bg-[#E6EBF8]">
+              <div className="p-2 text-[11px] font-mono text-[#525E76] flex items-end justify-center">
                 Time
               </div>
               {weekDays.map((day) => {
@@ -312,21 +343,21 @@ export function CalendarViews({
                     key={dateStr}
                     type="button"
                     onClick={() => onSwitchToDay(day)}
-                    className={`px-2 py-2.5 text-left border-l border-[#EDF0F4] hover:bg-[#EEF0FA]/60 transition-colors ${
-                      selected ? 'bg-[#EEF0FA]/40' : ''
+                    className={`px-2 py-2.5 text-left border-l border-[#D5DCEF] hover:bg-[#DCE3F6] transition-colors ${
+                      today ? 'bg-[#EEF1FC]' : selected ? 'bg-[#DFE5F7]' : ''
                     }`}
                   >
-                    <div className="text-[11px] text-[#586276]">{format(day, 'EEE')}</div>
+                    <div className="text-[11px] font-medium text-[#1E2677]">{format(day, 'EEE')}</div>
                     <div className="flex items-center justify-between gap-1 mt-0.5">
                       <span
                         className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-md font-mono tabular-nums text-xs font-semibold ${
-                          today ? 'bg-[#232C8A] text-white' : 'text-[#181E2E]'
+                          today ? 'bg-[#E31E24] text-white' : 'text-[#181E2E]'
                         }`}
                       >
                         {format(day, 'd')}
                       </span>
                       {count > 0 && (
-                        <span className="text-[11px] font-mono tabular-nums text-[#586276]">
+                        <span className="text-[11px] font-mono tabular-nums font-medium text-[#232C8A]">
                           {count} {count === 1 ? 'case' : 'cases'}
                         </span>
                       )}
@@ -338,7 +369,7 @@ export function CalendarViews({
 
             {/* Grid body */}
             <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))]">
-              <div className="relative bg-[#FAFBFC]" style={{ height: gridHeight }}>
+              <div className="relative bg-[#F4F6FC]" style={{ height: gridHeight }}>
                 {hours.map((hour, idx) => (
                   <div
                     key={hour}
@@ -463,15 +494,15 @@ export function CalendarViews({
   const conflictCount = activeDayCases.filter((c) => conflictMap.has(c.id)).length;
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
       {/* Left: Daily Timeline */}
-      <div className="xl:col-span-5 bg-white border border-[#E2E6EC] rounded-xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-[#E2E6EC] bg-[#FAFBFC] flex items-center justify-between">
+      <div className="xl:col-span-6 bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
+        <div className="px-4 py-3 border-b border-[#D2D9EC] bg-[#E6EBF8] flex items-center justify-between">
           <div>
-            <h3 className="font-display text-sm font-semibold text-[#181E2E]">
+            <h3 className="font-display text-sm font-semibold text-[#1E2677]">
               Operating Timeline
             </h3>
-            <p className="text-xs text-[#586276]">
+            <p className="text-xs text-[#525E76]">
               {canEdit ? 'Click any open hour to book a slot' : 'Read-only daily time map'}
             </p>
           </div>
@@ -578,10 +609,10 @@ export function CalendarViews({
       </div>
 
       {/* Right: Complete Daily Case Sheet */}
-      <div className="xl:col-span-7 space-y-4">
+      <div className="xl:col-span-6 space-y-4">
         {/* Summary strip */}
         {!visitorMode && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-white border border-[#E2E6EC] rounded-xl p-4">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-white border border-[#D2D9EC] rounded-xl p-4 shadow-xs">
             <div>
               <div className="text-xs text-[#586276]">Active cases</div>
               <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#181E2E]">
@@ -634,7 +665,7 @@ export function CalendarViews({
             )}
           </div>
         ) : (
-          <div className="bg-white border border-[#E2E6EC] rounded-xl divide-y divide-[#EDF0F4] overflow-hidden">
+          <div className="bg-white border border-[#D2D9EC] rounded-xl divide-y divide-[#E6EAF4] overflow-hidden shadow-xs">
             {dayCases.map((s) => {
               const conflicts = conflictMap.get(s.id) || [];
               return (
