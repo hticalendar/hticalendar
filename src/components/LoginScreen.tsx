@@ -11,12 +11,12 @@ interface LoginScreenProps {
 
 export function BrandLogo({ className = 'w-10 h-10' }: { className?: string }) {
   return (
-    <div className={`${className} rounded-lg bg-white border border-[#E2E6EC] flex items-center justify-center overflow-hidden shrink-0`}>
+    <div className={`${className} rounded-lg bg-white flex items-center justify-center overflow-hidden shrink-0`}>
       <img
-        src="/assets/aistudio/2_d88050db.png"
+        src="/hti-icon.png"
         alt="HTI Clinic"
         referrerPolicy="no-referrer"
-        className="w-full h-full object-contain p-0.5"
+        className="w-full h-full object-contain"
       />
     </div>
   );

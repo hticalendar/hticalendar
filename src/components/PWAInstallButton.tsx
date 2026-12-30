@@ -9,30 +9,23 @@ export function PWAInstallButton({
   compact?: boolean;
   onDark?: boolean;
 }) {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS, isMobile, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
-  if (isInstalled) return null;
-
-  const handleClick = async () => {
-    if (isInstallable) {
-      await install();
-      return;
-    }
-    setShowGuide(true);
-  };
+  // Stay strictly on the web page on laptops/desktops (no app install prompt button)
+  if (isInstalled || !isMobile) return null;
 
   return (
     <>
       <button
         type="button"
-        onClick={handleClick}
+        onClick={() => setShowGuide(true)}
         className={`inline-flex items-center gap-1.5 rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
           onDark
             ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
             : 'border-[#D5DBE5] bg-white text-[#181E2E] hover:bg-[#F6F7F9]'
         } ${compact ? 'px-2.5 py-1.5 text-xs font-medium' : 'px-3 py-2 text-xs font-medium'}`}
-        title="Install HTI Calendar on your phone or desktop"
+        title="Optional: add HTI Calendar icon to your phone home screen"
       >
         {isInstallable ? (
           <Download className={`w-3.5 h-3.5 ${onDark ? 'text-white' : 'text-[#232C8A]'}`} />
@@ -59,9 +52,9 @@ export function PWAInstallButton({
                 />
                 <div>
                   <h3 className="font-display text-base font-bold text-[#181E2E]">
-                    Install HTI Calendar
+                    HTI Calendar
                   </h3>
-                  <p className="text-xs text-[#586276]">Home screen app with clinic icon</p>
+                  <p className="text-xs text-[#586276]">Use on web or add phone icon</p>
                 </div>
               </div>
               <button
@@ -99,15 +92,16 @@ export function PWAInstallButton({
                   </span>
                 </li>
               </ol>
+            ) : isInstallable ? (
+              <p className="mt-4 text-sm text-[#334155]">
+                You can keep using this calendar directly in your browser, or optionally add the HTI
+                icon to your phone home screen.
+              </p>
             ) : (
               <div className="mt-4 space-y-3 text-sm text-[#334155]">
                 <p>
                   <strong>Android (Chrome):</strong> Tap the browser menu (<strong>⋮</strong>) and
                   select <strong>Add to Home screen</strong> or <strong>Install app</strong>.
-                </p>
-                <p>
-                  <strong>Desktop (Chrome / Edge):</strong> Click the install icon on the right side
-                  of the address bar.
                 </p>
                 <p>
                   <strong>iPhone / iPad (Safari):</strong> Tap <strong>Share</strong> then{' '}
@@ -116,13 +110,27 @@ export function PWAInstallButton({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setShowGuide(false)}
-              className="mt-5 w-full px-4 py-2 text-sm font-medium text-white bg-[#232C8A] hover:bg-[#1A226F] rounded-lg transition-colors"
-            >
-              Got it
-            </button>
+            <div className="mt-5 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="flex-1 px-4 py-2 text-sm font-medium text-[#334155] bg-white border border-[#D5DBE5] hover:bg-[#F6F7F9] rounded-lg transition-colors whitespace-nowrap"
+              >
+                Continue on Web
+              </button>
+              {isInstallable && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setShowGuide(false);
+                    await install();
+                  }}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-white bg-[#232C8A] hover:bg-[#1A226F] rounded-lg transition-colors whitespace-nowrap"
+                >
+                  Add Icon
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
