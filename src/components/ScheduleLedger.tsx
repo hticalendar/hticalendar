@@ -9,7 +9,6 @@ import {
 } from '../types/clinic';
 import {
   digitsOnly,
-  formatMoney,
   formatPhonePretty,
   formatProcedureDisplay,
   formatTime12h,
@@ -26,11 +25,10 @@ interface ScheduleLedgerProps {
   onCreateNew: () => void;
 }
 
-type SortKey = 'surgeryDate' | 'patientName' | 'surgeonName' | 'graftCount' | 'totalCharges' | 'remainingBalance';
+type SortKey = 'surgeryDate' | 'patientName' | 'surgeonName' | 'graftCount';
 
 export function ScheduleLedger({
   surgeries,
-  settings,
   conflictMap,
   canEdit,
   onOpenSurgery,
@@ -40,7 +38,6 @@ export function ScheduleLedger({
   const [surgeonFilter, setSurgeonFilter] = useState('');
   const [procedureFilter, setProcedureFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
-  const [balanceOnly, setBalanceOnly] = useState(false);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('surgeryDate');
@@ -58,7 +55,6 @@ export function ScheduleLedger({
       if (surgeonFilter && s.surgeonName !== surgeonFilter) return false;
       if (procedureFilter && s.procedureType !== procedureFilter) return false;
       if (statusFilter && s.status !== statusFilter) return false;
-      if (balanceOnly && s.remainingBalance <= 0) return false;
       if (fromDate && s.surgeryDate < fromDate) return false;
       if (toDate && s.surgeryDate > toDate) return false;
       if (q) {
@@ -93,16 +89,13 @@ export function ScheduleLedger({
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [surgeries, search, surgeonFilter, procedureFilter, statusFilter, balanceOnly, fromDate, toDate, sortKey, sortDir]);
+  }, [surgeries, search, surgeonFilter, procedureFilter, statusFilter, fromDate, toDate, sortKey, sortDir]);
 
   const totals = useMemo(() => {
     const active = filtered.filter((s) => s.status !== 'Cancelled');
     return {
       cases: active.length,
       grafts: active.reduce((sum, s) => sum + s.graftCount, 0),
-      charges: active.reduce((sum, s) => sum + s.totalCharges, 0),
-      advance: active.reduce((sum, s) => sum + s.advancePayment, 0),
-      balance: active.reduce((sum, s) => sum + s.remainingBalance, 0),
     };
   }, [filtered]);
 
@@ -120,17 +113,16 @@ export function ScheduleLedger({
     setSurgeonFilter('');
     setProcedureFilter('');
     setStatusFilter('');
-    setBalanceOnly(false);
     setFromDate('');
     setToDate('');
   };
 
-  const hasFilters = Boolean(search || surgeonFilter || procedureFilter || statusFilter || balanceOnly || fromDate || toDate);
+  const hasFilters = Boolean(search || surgeonFilter || procedureFilter || statusFilter || fromDate || toDate);
 
   return (
     <div className="space-y-5">
       {/* Totals strip */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 bg-white border border-[#E2E6EC] rounded-xl p-4">
+      <div className="grid grid-cols-2 gap-4 bg-white border border-[#E2E6EC] rounded-xl p-4">
         <div>
           <div className="text-xs text-[#586276]">Active cases</div>
           <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#181E2E]">
@@ -141,28 +133,6 @@ export function ScheduleLedger({
           <div className="text-xs text-[#586276]">Total grafts</div>
           <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#181E2E]">
             {totals.grafts.toLocaleString()}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs text-[#586276]">Total charges</div>
-          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#181E2E]">
-            {formatMoney(totals.charges, settings.currency)}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs text-[#586276]">Advance received</div>
-          <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#15803D]">
-            {formatMoney(totals.advance, settings.currency)}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs text-[#586276]">Remaining balance</div>
-          <div
-            className={`mt-1 font-mono tabular-nums text-lg font-semibold ${
-              totals.balance > 0 ? 'text-[#B45309]' : 'text-[#15803D]'
-            }`}
-          >
-            {formatMoney(totals.balance, settings.currency)}
           </div>
         </div>
       </div>
@@ -186,7 +156,6 @@ export function ScheduleLedger({
             onClick={() =>
               exportSurgeriesExcel(
                 filtered,
-                settings.currency,
                 `HTI-Surgery-Schedule-${new Date().toISOString().slice(0, 10)}.xlsx`
               )
             }
@@ -254,16 +223,6 @@ export function ScheduleLedger({
             className="px-2.5 py-1.5 font-mono bg-white border border-[#D5DBE5] rounded-lg text-[#334155] focus:outline-none focus:border-[#232C8A]"
           />
 
-          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#D5DBE5] rounded-lg text-[#334155] cursor-pointer hover:bg-[#F6F7F9]">
-            <input
-              type="checkbox"
-              checked={balanceOnly}
-              onChange={(e) => setBalanceOnly(e.target.checked)}
-              className="rounded border-[#CBD5E1] text-[#232C8A]"
-            />
-            <span>Balance due only</span>
-          </label>
-
           {hasFilters && (
             <button
               type="button"
@@ -285,7 +244,7 @@ export function ScheduleLedger({
             </h3>
             <p className="mt-1 text-sm text-[#586276]">
               {surgeries.length === 0
-                ? 'Book your first procedure to build the clinic schedule and financial ledger.'
+                ? 'Book your first procedure to build the clinic surgery schedule.'
                 : 'Try adjusting your search query or clearing active filters.'}
             </p>
             {surgeries.length === 0 && canEdit && (
@@ -301,7 +260,7 @@ export function ScheduleLedger({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[1280px]">
+            <table className="w-full text-left border-collapse min-w-[960px]">
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#E2E6EC] text-xs font-medium text-[#586276]">
                   <th className="px-3 py-3 whitespace-nowrap">
@@ -344,28 +303,6 @@ export function ScheduleLedger({
                       className="inline-flex items-center gap-1 hover:text-[#181E2E]"
                     >
                       Grafts
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">Rate</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort('totalCharges')}
-                      className="inline-flex items-center gap-1 hover:text-[#181E2E]"
-                    >
-                      Total
-                      <ArrowUpDown className="w-3 h-3" />
-                    </button>
-                  </th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">Advance</th>
-                  <th className="px-3 py-3 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => toggleSort('remainingBalance')}
-                      className="inline-flex items-center gap-1 hover:text-[#181E2E]"
-                    >
-                      Balance
                       <ArrowUpDown className="w-3 h-3" />
                     </button>
                   </th>
@@ -415,26 +352,6 @@ export function ScheduleLedger({
                       </td>
                       <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#181E2E]">
                         {s.graftCount.toLocaleString()}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#586276]">
-                        {formatMoney(s.ratePerGraft, settings.currency)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums font-medium text-[#181E2E]">
-                        {formatMoney(s.totalCharges, settings.currency)}
-                      </td>
-                      <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#15803D]">
-                        {formatMoney(s.advancePayment, settings.currency)}
-                      </td>
-                      <td
-                        className={`px-3 py-2.5 text-right font-mono tabular-nums font-semibold ${
-                          s.remainingBalance > 0
-                            ? 'text-[#B45309]'
-                            : s.remainingBalance < 0
-                            ? 'text-[#232C8A]'
-                            : 'text-[#15803D]'
-                        }`}
-                      >
-                        {formatMoney(s.remainingBalance, settings.currency)}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <span

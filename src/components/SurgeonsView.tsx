@@ -10,7 +10,7 @@ import {
   type SurgeonKind,
   type Surgery,
 } from '../types/clinic';
-import { LIMITS, formatMoney } from '../lib/validation';
+import { LIMITS } from '../lib/validation';
 
 interface SurgeonsViewProps {
   surgeons: Surgeon[];
@@ -32,7 +32,6 @@ interface SurgeonsViewProps {
 export function SurgeonsView({
   surgeons,
   surgeries,
-  settings,
   isAdmin,
   missingDefaultCount = 0,
   onSaveDefaultDoctors,
@@ -49,20 +48,19 @@ export function SurgeonsView({
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const statsMap = useMemo(() => {
-    const map = new Map<string, { leadCases: number; assistCases: number; grafts: number; revenue: number }>();
+    const map = new Map<string, { leadCases: number; assistCases: number; grafts: number }>();
     for (const s of surgeries) {
       if (s.status === 'Cancelled') continue;
       if (s.surgeonName) {
         const key = s.surgeonName.trim().toLowerCase();
-        const cur = map.get(key) || { leadCases: 0, assistCases: 0, grafts: 0, revenue: 0 };
+        const cur = map.get(key) || { leadCases: 0, assistCases: 0, grafts: 0 };
         cur.leadCases += 1;
         cur.grafts += s.graftCount;
-        cur.revenue += s.totalCharges;
         map.set(key, cur);
       }
       if (s.assistantName) {
         const key = s.assistantName.trim().toLowerCase();
-        const cur = map.get(key) || { leadCases: 0, assistCases: 0, grafts: 0, revenue: 0 };
+        const cur = map.get(key) || { leadCases: 0, assistCases: 0, grafts: 0 };
         cur.assistCases += 1;
         map.set(key, cur);
       }
@@ -140,7 +138,6 @@ export function SurgeonsView({
                   <th className="px-3 py-3 text-right">Lead Cases</th>
                   <th className="px-3 py-3 text-right">Assisted</th>
                   <th className="px-3 py-3 text-right">Grafts</th>
-                  <th className="px-3 py-3 text-right">Charges</th>
                   <th className="px-3 py-3">Status</th>
                   {isAdmin && <th className="px-5 py-3 text-right">Actions</th>}
                 </tr>
@@ -151,7 +148,6 @@ export function SurgeonsView({
                     leadCases: 0,
                     assistCases: 0,
                     grafts: 0,
-                    revenue: 0,
                   };
                   const palette = SURGEON_COLORS[s.colorKey];
                   return (
@@ -176,9 +172,6 @@ export function SurgeonsView({
                       </td>
                       <td className="px-3 py-3 text-right font-mono tabular-nums text-[#181E2E]">
                         {stats.grafts.toLocaleString()}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono tabular-nums text-[#181E2E]">
-                        {formatMoney(stats.revenue, settings.currency)}
                       </td>
                       <td className="px-3 py-3">
                         <span className={s.active ? 'text-[#15803D] font-medium' : 'text-[#7B8599]'}>

@@ -11,7 +11,6 @@ import type { ClinicSettings, Surgery } from '../types/clinic';
 import {
   digitsOnly,
   formatDuration,
-  formatMoney,
   formatPhonePretty,
   formatProcedureDisplay,
   formatTime12h,
@@ -40,9 +39,6 @@ interface PatientGroup {
   referredBy: string;
   cases: Surgery[];
   totalGrafts: number;
-  totalCharges: number;
-  totalAdvance: number;
-  totalBalance: number;
 }
 
 export function PatientLookupModal({
@@ -50,7 +46,6 @@ export function PatientLookupModal({
   query,
   onQueryChange,
   surgeries,
-  settings,
   canEdit,
   onClose,
   onOpenSurgery,
@@ -94,18 +89,12 @@ export function PatientLookupModal({
           referredBy: s.referredBy,
           cases: [],
           totalGrafts: 0,
-          totalCharges: 0,
-          totalAdvance: 0,
-          totalBalance: 0,
         };
         map.set(key, group);
       }
       group.cases.push(s);
       if (s.status !== 'Cancelled') {
         group.totalGrafts += s.graftCount;
-        group.totalCharges += s.totalCharges;
-        group.totalAdvance += s.advancePayment;
-        group.totalBalance += s.remainingBalance;
       }
     }
 
@@ -161,7 +150,6 @@ export function PatientLookupModal({
             onClick={() =>
               exportSurgeriesExcel(
                 matchingCases,
-                settings.currency,
                 `HTI-Search-Results-${new Date().toISOString().slice(0, 10)}.xlsx`
               )
             }
@@ -231,7 +219,6 @@ export function PatientLookupModal({
                         onClick={() =>
                           exportSurgeriesExcel(
                             group.cases,
-                            settings.currency,
                             `HTI-${group.patientName.replace(/\s+/g, '-')}.xlsx`
                           )
                         }
@@ -263,35 +250,11 @@ export function PatientLookupModal({
                 </div>
 
                 {/* Summary row */}
-                <div className="px-4 py-2.5 border-b border-[#EDF0F4] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-white">
-                  <div>
-                    <div className="text-[#7B8599]">Total Grafts</div>
-                    <div className="font-mono tabular-nums font-semibold text-[#181E2E]">
-                      {group.totalGrafts.toLocaleString()}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[#7B8599]">Total Charges</div>
-                    <div className="font-mono tabular-nums font-semibold text-[#181E2E]">
-                      {formatMoney(group.totalCharges, settings.currency)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[#7B8599]">Advance Paid</div>
-                    <div className="font-mono tabular-nums font-semibold text-[#15803D]">
-                      {formatMoney(group.totalAdvance, settings.currency)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[#7B8599]">Remaining Balance</div>
-                    <div
-                      className={`font-mono tabular-nums font-semibold ${
-                        group.totalBalance > 0 ? 'text-[#B45309]' : 'text-[#15803D]'
-                      }`}
-                    >
-                      {formatMoney(group.totalBalance, settings.currency)}
-                    </div>
-                  </div>
+                <div className="px-4 py-2.5 border-b border-[#EDF0F4] flex items-center justify-between gap-3 text-xs bg-white">
+                  <span className="text-[#7B8599]">Total Grafts (all active sessions)</span>
+                  <span className="font-mono tabular-nums font-semibold text-[#181E2E]">
+                    {group.totalGrafts.toLocaleString()}
+                  </span>
                 </div>
 
                 {/* Chronological Surgery History */}
@@ -344,18 +307,6 @@ export function PatientLookupModal({
                         <span>
                           Surgeon: <strong className="font-medium text-[#334155]">{s.surgeonName}</strong>
                           {s.assistantName ? ` · Asst: ${s.assistantName}` : ''}
-                        </span>
-                        <span className="font-mono tabular-nums">
-                          Total {formatMoney(s.totalCharges, settings.currency)} · Balance{' '}
-                          <span
-                            className={
-                              s.remainingBalance > 0
-                                ? 'text-[#B45309] font-semibold'
-                                : 'text-[#15803D] font-semibold'
-                            }
-                          >
-                            {formatMoney(s.remainingBalance, settings.currency)}
-                          </span>
                         </span>
                       </div>
 

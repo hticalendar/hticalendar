@@ -10,7 +10,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CURRENCY_META,
   PROCEDURE_TYPES,
   SURGERY_STATUSES,
   type ClinicSettings,
@@ -23,11 +22,9 @@ import {
   DATE_REGEX,
   LIMITS,
   TIME_REGEX,
-  calculateFinancials,
   detectConflicts,
   digitsOnly,
   formatDuration,
-  formatMoney,
   formatProcedureShort,
   formatTime12h,
   formatTimeRange,
@@ -126,8 +123,6 @@ export function SurgeryModal({
   const [status, setStatus] = useState<SurgeryStatus>('Scheduled');
 
   const [graftCount, setGraftCount] = useState('0');
-  const [ratePerGraft, setRatePerGraft] = useState(String(settings.defaultRatePerGraft));
-  const [advancePayment, setAdvancePayment] = useState('0');
   const [remarks, setRemarks] = useState('');
 
   const [acknowledgeConflict, setAcknowledgeConflict] = useState(false);
@@ -164,8 +159,6 @@ export function SurgeryModal({
       setProcedureOther(editingSurgery.procedureOther);
       setStatus(editingSurgery.status);
       setGraftCount(String(editingSurgery.graftCount));
-      setRatePerGraft(String(editingSurgery.ratePerGraft));
-      setAdvancePayment(String(editingSurgery.advancePayment));
       setRemarks(editingSurgery.remarks);
     } else {
       setCaseId(generateCaseId(initialDate));
@@ -192,11 +185,9 @@ export function SurgeryModal({
       setProcedureOther('');
       setStatus('Scheduled');
       setGraftCount('2500');
-      setRatePerGraft(String(settings.defaultRatePerGraft));
-      setAdvancePayment('0');
       setRemarks('');
     }
-  }, [open, editingSurgery, initialDate, initialTime, prefillPatient, settings.defaultDurationMinutes, settings.defaultRatePerGraft]);
+  }, [open, editingSurgery, initialDate, initialTime, prefillPatient, settings.defaultDurationMinutes]);
 
   useEffect(() => {
     if (!open) return;
@@ -208,13 +199,6 @@ export function SurgeryModal({
   }, [open, saving, onClose]);
 
   const parsedGrafts = Number(graftCount) || 0;
-  const parsedRate = Number(ratePerGraft) || 0;
-  const parsedAdvance = Number(advancePayment) || 0;
-
-  const { totalCharges, remainingBalance } = useMemo(
-    () => calculateFinancials(parsedGrafts, parsedRate, parsedAdvance),
-    [parsedGrafts, parsedRate, parsedAdvance]
-  );
 
   // All other surgeries on the currently selected date (for visibility & conflict prevention)
   const sameDaySurgeries = useMemo(() => {
@@ -300,12 +284,6 @@ export function SurgeryModal({
     if (parsedGrafts < 0 || parsedGrafts > LIMITS.graftMax || !Number.isFinite(parsedGrafts)) {
       nextErrors.graftCount = `Enter a number between 0 and ${LIMITS.graftMax.toLocaleString()}.`;
     }
-    if (parsedRate < 0 || parsedRate > LIMITS.rateMax || !Number.isFinite(parsedRate)) {
-      nextErrors.ratePerGraft = `Enter a rate between 0 and ${LIMITS.rateMax.toLocaleString()}.`;
-    }
-    if (parsedAdvance < 0 || parsedAdvance > LIMITS.moneyMax || !Number.isFinite(parsedAdvance)) {
-      nextErrors.advancePayment = 'Enter a valid non-negative advance payment.';
-    }
     if (remarks.length > LIMITS.remarksMax) {
       nextErrors.remarks = `Remarks must be ${LIMITS.remarksMax} characters or fewer.`;
     }
@@ -343,10 +321,10 @@ export function SurgeryModal({
       procedureOther: procedureType === 'Other' ? procedureOther.trim().slice(0, LIMITS.procedureOtherMax) : '',
       status,
       graftCount: Math.max(0, Math.round(parsedGrafts)),
-      ratePerGraft: Math.max(0, Math.round(parsedRate * 100) / 100),
-      totalCharges,
-      advancePayment: Math.max(0, Math.round(parsedAdvance * 100) / 100),
-      remainingBalance,
+      ratePerGraft: 0,
+      totalCharges: 0,
+      advancePayment: 0,
+      remainingBalance: 0,
       remarks: remarks.trim().slice(0, LIMITS.remarksMax),
     };
 
@@ -367,7 +345,6 @@ export function SurgeryModal({
     }
   };
 
-  const currencySymbol = CURRENCY_META[settings.currency].symbol;
   const openMin = settings.openHour * 60;
   const closeMin = Math.max(openMin + 120, settings.closeHour * 60);
   const spanMin = closeMin - openMin;
@@ -714,7 +691,7 @@ export function SurgeryModal({
                 </p>
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-xs font-medium text-[#334155] mb-1.5">
                   Procedure Type <span className="text-[#D92228]">*</span>
                 </label>
@@ -730,6 +707,23 @@ export function SurgeryModal({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#334155] mb-1.5">
+                  Total Number of Grafts
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={LIMITS.graftMax}
+                  step={1}
+                  value={graftCount}
+                  disabled={isReadOnly}
+                  onChange={(e) => setGraftCount(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
+                />
+                {errors.graftCount && <p className="mt-1 text-xs text-[#D92228]">{errors.graftCount}</p>}
               </div>
 
               {procedureType === 'Other' && (
@@ -869,103 +863,10 @@ export function SurgeryModal({
             </div>
           </section>
 
-          {/* Section 3: Financial Details (Auto-Calculated) */}
+          {/* Section 3: Remarks / Special Instructions */}
           <section>
             <h3 className="font-display text-sm font-semibold text-[#181E2E] pb-2 border-b border-[#EDF0F4]">
-              3. Financial Details ({settings.currency})
-            </h3>
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-xs font-medium text-[#334155] mb-1.5">
-                  Total Number of Grafts
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={LIMITS.graftMax}
-                  step={1}
-                  value={graftCount}
-                  disabled={isReadOnly}
-                  onChange={(e) => setGraftCount(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
-                />
-                {errors.graftCount && <p className="mt-1 text-xs text-[#D92228]">{errors.graftCount}</p>}
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#334155] mb-1.5">
-                  Rate Per Graft ({currencySymbol})
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={LIMITS.rateMax}
-                  step="0.01"
-                  value={ratePerGraft}
-                  disabled={isReadOnly}
-                  onChange={(e) => setRatePerGraft(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
-                />
-                {errors.ratePerGraft && <p className="mt-1 text-xs text-[#D92228]">{errors.ratePerGraft}</p>}
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#334155] mb-1.5">
-                  Advance Payment ({currencySymbol})
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={LIMITS.moneyMax}
-                  step="0.01"
-                  value={advancePayment}
-                  disabled={isReadOnly}
-                  onChange={(e) => setAdvancePayment(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
-                />
-                {errors.advancePayment && <p className="mt-1 text-xs text-[#D92228]">{errors.advancePayment}</p>}
-              </div>
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 p-4 rounded-lg bg-[#FAFBFC] border border-[#E2E6EC]">
-              <div>
-                <div className="text-xs text-[#586276]">Total Surgery Charges (auto)</div>
-                <div className="mt-1 font-mono tabular-nums text-xl font-semibold text-[#181E2E]">
-                  {formatMoney(totalCharges, settings.currency)}
-                </div>
-                <div className="text-[11px] font-mono tabular-nums text-[#7B8599]">
-                  {parsedGrafts.toLocaleString()} grafts × {formatMoney(parsedRate, settings.currency)}
-                </div>
-              </div>
-
-              <div>
-                <div className="text-xs text-[#586276]">Remaining Balance (auto)</div>
-                <div
-                  className={`mt-1 font-mono tabular-nums text-xl font-semibold ${
-                    remainingBalance > 0
-                      ? 'text-[#B45309]'
-                      : remainingBalance < 0
-                      ? 'text-[#232C8A]'
-                      : 'text-[#15803D]'
-                  }`}
-                >
-                  {formatMoney(remainingBalance, settings.currency)}
-                </div>
-                <div className="text-[11px] text-[#7B8599]">
-                  {remainingBalance === 0 && totalCharges > 0
-                    ? 'Paid in full'
-                    : remainingBalance < 0
-                    ? 'Advance exceeds total charges'
-                    : 'Total charges minus advance received'}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Section 4: Remarks / Special Instructions */}
-          <section>
-            <h3 className="font-display text-sm font-semibold text-[#181E2E] pb-2 border-b border-[#EDF0F4]">
-              4. Remarks & Special Instructions
+              3. Remarks & Special Instructions
             </h3>
             <div className="mt-3">
               <textarea
@@ -974,7 +875,7 @@ export function SurgeryModal({
                 disabled={isReadOnly}
                 maxLength={LIMITS.remarksMax}
                 onChange={(e) => setRemarks(e.target.value)}
-                placeholder="Medical notes, allergies, donor area plan, airport pickup, payment terms, or special preparation instructions..."
+                placeholder="Medical notes, allergies, donor area plan, airport pickup, or special preparation instructions..."
                 className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9] resize-y"
               />
               <div className="mt-1 flex justify-between text-[11px] text-[#7B8599]">

@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import type { CurrencyCode, Surgery } from '../types/clinic';
+import type { Surgery } from '../types/clinic';
 import {
   formatDuration,
   formatPhonePretty,
@@ -13,11 +13,7 @@ function sanitizeFormula(value: string): string {
   return /^[=+\-@\t\r]/.test(cleaned) ? `'${cleaned}` : cleaned;
 }
 
-export function exportSurgeriesExcel(
-  surgeries: Surgery[],
-  currency: CurrencyCode,
-  filename: string
-): void {
+export function exportSurgeriesExcel(surgeries: Surgery[], filename: string): void {
   const rows = surgeries.map((s) => ({
     'Case ID': getDisplayCaseId(s),
     'Patient Phone ID': formatPhonePretty(s.patientPhone, s.patientPhoneCountry),
@@ -31,10 +27,6 @@ export function exportSurgeriesExcel(
     'Assistant / Co-Surgeon': sanitizeFormula(s.assistantName),
     'Procedure Type': sanitizeFormula(formatProcedureDisplay(s.procedureType, s.procedureOther)),
     'Total Grafts': s.graftCount,
-    [`Rate Per Graft (${currency})`]: s.ratePerGraft,
-    [`Total Charges (${currency})`]: s.totalCharges,
-    [`Advance Received (${currency})`]: s.advancePayment,
-    [`Remaining Balance (${currency})`]: s.remainingBalance,
     Status: s.status,
     'Remarks / Special Instructions': sanitizeFormula(s.remarks),
     'Updated By': s.updatedByEmail,
@@ -50,14 +42,10 @@ export function exportSurgeriesExcel(
     { wch: 22 }, // Patient Name
     { wch: 8 },  // Country
     { wch: 18 }, // Referred By
-    { wch: 20 }, // Surgeon
-    { wch: 20 }, // Assistant
+    { wch: 22 }, // Surgeon
+    { wch: 22 }, // Assistant
     { wch: 26 }, // Procedure
     { wch: 12 }, // Grafts
-    { wch: 15 }, // Rate
-    { wch: 16 }, // Total
-    { wch: 16 }, // Advance
-    { wch: 16 }, // Balance
     { wch: 13 }, // Status
     { wch: 32 }, // Remarks
     { wch: 26 }, // Updated By

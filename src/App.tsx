@@ -102,13 +102,17 @@ interface PrefillPatient {
   referredBy: string;
 }
 
+function fixDoctorSpelling(value: string): string {
+  return value.replace(/\bMomin\b/gi, 'Mohmand');
+}
+
 function slotToCalendarEntry(slot: PublicSlot): Surgery {
   return {
     id: slot.id,
     surgeryDate: slot.surgeryDate,
     startTime: slot.startTime,
     durationMinutes: slot.durationMinutes,
-    surgeonName: slot.surgeonName,
+    surgeonName: fixDoctorSpelling(slot.surgeonName),
     procedureType: slot.procedureType,
     procedureOther: '',
     status: slot.status,
@@ -376,6 +380,98 @@ function ClinicApp() {
     return unsub;
   }, [authReady, user, isAdmin]);
 
+  // Automatically correct any previously saved "Momin" records to "Mohmand" across Firestore
+  const mohmandAttemptedRef = useRef<Set<string>>(new Set());
+  const mohmandRunningRef = useRef(false);
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin || !userEmail || dataLoading) return;
+    if (mohmandRunningRef.current) return;
+
+    const mominRegex = /\bMomin\b/i;
+    const surgeonsToFix = surgeons.filter(
+      (s) => mominRegex.test(s.name) && !mohmandAttemptedRef.current.has(`surgeon:${s.id}`)
+    );
+    const surgeriesToFix = surgeries.filter(
+      (s) =>
+        (mominRegex.test(s.surgeonName) ||
+          mominRegex.test(s.assistantName || '') ||
+          mominRegex.test(s.remarks || '')) &&
+        !mohmandAttemptedRef.current.has(`surgery:${s.id}`)
+    );
+
+    if (surgeonsToFix.length === 0 && surgeriesToFix.length === 0) return;
+    mohmandRunningRef.current = true;
+    for (const sg of surgeonsToFix) mohmandAttemptedRef.current.add(`surgeon:${sg.id}`);
+    for (const s of surgeriesToFix) mohmandAttemptedRef.current.add(`surgery:${s.id}`);
+
+    const runMigration = async () => {
+      try {
+        const batch = writeBatch(db);
+        const existingCleanNames = new Set(
+          surgeons
+            .filter((s) => !mominRegex.test(s.name))
+            .map((s) => s.name.trim().toLowerCase())
+        );
+
+        let ops = 0;
+        let updatedCount = 0;
+
+        for (const sg of surgeonsToFix) {
+          if (ops >= 440) break;
+          const nextName = fixDoctorSpelling(sg.name).slice(0, 100);
+          const norm = nextName.trim().toLowerCase();
+          if (existingCleanNames.has(norm)) {
+            batch.delete(doc(db, 'surgeons', sg.id));
+          } else {
+            batch.update(doc(db, 'surgeons', sg.id), {
+              name: nextName,
+              updatedAt: serverTimestamp(),
+            });
+            existingCleanNames.add(norm);
+          }
+          ops += 1;
+          updatedCount += 1;
+        }
+
+        for (const s of surgeriesToFix) {
+          if (ops >= 438) break;
+          const nextSurgeon = fixDoctorSpelling(s.surgeonName).slice(0, 120);
+          const nextAssistant = fixDoctorSpelling(s.assistantName || '').slice(0, 120);
+          const nextRemarks = fixDoctorSpelling(s.remarks || '').slice(0, 2000);
+          batch.update(doc(db, 'surgeries', s.id), {
+            surgeonName: nextSurgeon,
+            assistantName: nextAssistant,
+            remarks: nextRemarks,
+            updatedByEmail: userEmail,
+            updatedAt: serverTimestamp(),
+          });
+          batch.set(doc(db, 'publicSlots', s.id), {
+            surgeryDate: s.surgeryDate,
+            startTime: s.startTime,
+            durationMinutes: s.durationMinutes,
+            surgeonName: nextSurgeon,
+            procedureType: s.procedureType,
+            status: s.status,
+            updatedAt: serverTimestamp(),
+          });
+          ops += 2;
+          updatedCount += 1;
+        }
+
+        if (ops > 0) {
+          await batch.commit();
+          showToast(`Updated ${updatedCount} saved records: Momin → Mohmand`);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'surgeries');
+      } finally {
+        mohmandRunningRef.current = false;
+      }
+    };
+
+    runMigration();
+  }, [authReady, user, isAdmin, userEmail, dataLoading, surgeons, surgeries, showToast]);
+
   // One-time sync helper for Admin: ensure existing surgeries have publicSlots projections
   const handleSyncPublicSlots = useCallback(async () => {
     if (!isAdmin || surgeries.length === 0) return;
@@ -386,7 +482,7 @@ function ClinicApp() {
           surgeryDate: s.surgeryDate,
           startTime: s.startTime,
           durationMinutes: s.durationMinutes,
-          surgeonName: s.surgeonName,
+          surgeonName: fixDoctorSpelling(s.surgeonName),
           procedureType: s.procedureType,
           status: s.status,
           updatedAt: serverTimestamp(),
@@ -1028,7 +1124,6 @@ function ClinicApp() {
               onClick={() =>
                 exportSurgeriesExcel(
                   surgeries,
-                  settings.currency,
                   `HTI-Surgery-Calendar-${new Date().toISOString().slice(0, 10)}.xlsx`
                 )
               }

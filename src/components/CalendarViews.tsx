@@ -21,7 +21,6 @@ import {
 } from '../types/clinic';
 import {
   formatDuration,
-  formatMoney,
   formatPhonePretty,
   formatProcedureDisplay,
   formatProcedureShort,
@@ -489,8 +488,6 @@ export function CalendarViews({
   const positioned = layoutDaySurgeries(dayCases);
   const activeDayCases = dayCases.filter((c) => c.status !== 'Cancelled');
   const totalDayGrafts = activeDayCases.reduce((sum, c) => sum + c.graftCount, 0);
-  const totalDayCharges = activeDayCases.reduce((sum, c) => sum + c.totalCharges, 0);
-  const totalDayBalance = activeDayCases.reduce((sum, c) => sum + c.remainingBalance, 0);
   const conflictCount = activeDayCases.filter((c) => conflictMap.has(c.id)).length;
 
   return (
@@ -612,7 +609,7 @@ export function CalendarViews({
       <div className="xl:col-span-6 space-y-4">
         {/* Summary strip */}
         {!visitorMode && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 bg-white border border-[#D2D9EC] rounded-xl p-4 shadow-xs">
+          <div className="grid grid-cols-2 gap-4 bg-white border border-[#D2D9EC] rounded-xl p-4 shadow-xs">
             <div>
               <div className="text-xs text-[#586276]">Active cases</div>
               <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#181E2E]">
@@ -623,22 +620,6 @@ export function CalendarViews({
               <div className="text-xs text-[#586276]">Total grafts</div>
               <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#181E2E]">
                 {totalDayGrafts.toLocaleString()}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-[#586276]">Day charges</div>
-              <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#181E2E]">
-                {formatMoney(totalDayCharges, settings.currency)}
-              </div>
-            </div>
-            <div>
-              <div className="text-xs text-[#586276]">Balance due</div>
-              <div
-                className={`mt-1 font-mono tabular-nums text-lg font-semibold ${
-                  totalDayBalance > 0 ? 'text-[#B45309]' : 'text-[#15803D]'
-                }`}
-              >
-                {formatMoney(totalDayBalance, settings.currency)}
               </div>
             </div>
           </div>
@@ -721,7 +702,7 @@ export function CalendarViews({
                   </div>
 
                   {!visitorMode && (
-                    <div className="mt-4 pt-4 border-t border-[#F1F3F6] grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                    <div className="mt-4 pt-4 border-t border-[#F1F3F6] grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                       <div>
                         <div className="text-[#7B8599]">Surgical Team</div>
                         <div className="mt-1 text-[#181E2E] font-medium">{s.surgeonName}</div>
@@ -755,36 +736,6 @@ export function CalendarViews({
                             <MessageCircle className="w-3 h-3" />
                             WhatsApp
                           </a>
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="text-[#7B8599]">Financial Summary</div>
-                        <div className="mt-1 space-y-0.5 font-mono tabular-nums">
-                          <div className="flex justify-between gap-2">
-                            <span className="font-sans text-[#586276]">Total</span>
-                            <span className="text-[#181E2E] font-medium">
-                              {formatMoney(s.totalCharges, settings.currency)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-2">
-                            <span className="font-sans text-[#586276]">Advance</span>
-                            <span className="text-[#15803D]">
-                              {formatMoney(s.advancePayment, settings.currency)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between gap-2">
-                            <span className="font-sans text-[#586276]">Balance</span>
-                            <span
-                              className={
-                                s.remainingBalance > 0
-                                  ? 'text-[#B45309] font-semibold'
-                                  : 'text-[#15803D]'
-                              }
-                            >
-                              {formatMoney(s.remainingBalance, settings.currency)}
-                            </span>
-                          </div>
                         </div>
                       </div>
                     </div>
