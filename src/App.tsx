@@ -71,11 +71,9 @@ import {
 } from './lib/firebase';
 import {
   buildConflictMap,
-  calculateFinancials,
   detectConflicts,
   formatDuration,
   formatTimeRange,
-  generateCaseId,
   normalizeEmail,
 } from './lib/validation';
 import { exportSurgeriesExcel } from './lib/exportExcel';
@@ -103,6 +101,122 @@ interface PrefillPatient {
   phone: string;
   country: string;
   referredBy: string;
+}
+
+const DEMO_DAY_DATE = '2026-12-30';
+const DEMO_DISMISSED_KEY = 'hti_demo_dismissed_2026_12_30';
+
+interface DemoCaseSpec {
+  docId: string;
+  caseId: string;
+  patientName: string;
+  patientPhone: string;
+  surgeonName: string;
+  startTime: string;
+  durationMinutes: number;
+  procedureType: Surgery['procedureType'];
+  status: Surgery['status'];
+  graftCount: number;
+  remarks: string;
+}
+
+const DEMO_DAY_SPECS: DemoCaseSpec[] = [
+  {
+    docId: 'demo-2026-12-30-1',
+    caseId: 'HTI-20261230-DM01',
+    patientName: 'Ahmed Raza (Demo)',
+    patientPhone: '+923001110001',
+    surgeonName: 'Dr. M Humayun Mohmand',
+    startTime: '09:00',
+    durationMinutes: 180,
+    procedureType: 'FUE (Head / Scalp)',
+    status: 'Confirmed',
+    graftCount: 2500,
+    remarks: 'Demo preview case — Dr. M Humayun Mohmand (Morning). Edit or delete anytime.',
+  },
+  {
+    docId: 'demo-2026-12-30-2',
+    caseId: 'HTI-20261230-DM02',
+    patientName: 'Bilal Khan (Demo)',
+    patientPhone: '+923001110002',
+    surgeonName: 'Dr. M Humayun Mohmand',
+    startTime: '13:30',
+    durationMinutes: 180,
+    procedureType: 'FUT + FUE',
+    status: 'Scheduled',
+    graftCount: 3200,
+    remarks: 'Demo preview case — Dr. M Humayun Mohmand (Afternoon). Edit or delete anytime.',
+  },
+  {
+    docId: 'demo-2026-12-30-3',
+    caseId: 'HTI-20261230-DM03',
+    patientName: 'Usman Tariq (Demo)',
+    patientPhone: '+923001110003',
+    surgeonName: 'Dr. Shahrukh Mohmand',
+    startTime: '09:30',
+    durationMinutes: 180,
+    procedureType: 'FUE Beard',
+    status: 'Confirmed',
+    graftCount: 1800,
+    remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Morning). Edit or delete anytime.',
+  },
+  {
+    docId: 'demo-2026-12-30-4',
+    caseId: 'HTI-20261230-DM04',
+    patientName: 'Saad Mahmood (Demo)',
+    patientPhone: '+923001110004',
+    surgeonName: 'Dr. Shahrukh Mohmand',
+    startTime: '14:00',
+    durationMinutes: 150,
+    procedureType: 'Scar Revision',
+    status: 'Scheduled',
+    graftCount: 800,
+    remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Afternoon). Edit or delete anytime.',
+  },
+  {
+    docId: 'demo-2026-12-30-5',
+    caseId: 'HTI-20261230-DM05',
+    patientName: 'Faisal Qureshi (Demo)',
+    patientPhone: '+923001110005',
+    surgeonName: 'Dr. Zehra Aslam',
+    startTime: '10:00',
+    durationMinutes: 180,
+    procedureType: 'FUE Head + Chin',
+    status: 'Confirmed',
+    graftCount: 2800,
+    remarks: 'Demo preview case — Dr. Zehra Aslam (Morning). Edit or delete anytime.',
+  },
+  {
+    docId: 'demo-2026-12-30-6',
+    caseId: 'HTI-20261230-DM06',
+    patientName: 'Hamza Siddiqui (Demo)',
+    patientPhone: '+923001110006',
+    surgeonName: 'Dr. Zehra Aslam',
+    startTime: '14:30',
+    durationMinutes: 180,
+    procedureType: 'FUE Mustache',
+    status: 'Rescheduled',
+    graftCount: 600,
+    remarks: 'Demo preview case — Dr. Zehra Aslam (Afternoon). Edit or delete anytime.',
+  },
+];
+
+function isDemoDismissed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(DEMO_DISMISSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function setDemoDismissed(value: boolean) {
+  try {
+    if (typeof window === 'undefined') return;
+    if (value) window.localStorage.setItem(DEMO_DISMISSED_KEY, 'true');
+    else window.localStorage.removeItem(DEMO_DISMISSED_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function fixDoctorSpelling(value: string): string {
@@ -167,6 +281,8 @@ function ClinicApp() {
   const [prefillPatient, setPrefillPatient] = useState<PrefillPatient | null>(null);
   const [savingSurgery, setSavingSurgery] = useState(false);
   const [addingSample, setAddingSample] = useState(false);
+  const demoSeedAttemptedRef = useRef(false);
+  const [demoDismissedState, setDemoDismissedState] = useState<boolean>(() => isDemoDismissed());
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -499,10 +615,24 @@ function ClinicApp() {
     }
   }, [isAdmin, surgeries, showToast]);
 
-  const calendarEntries = useMemo(
-    () => (isAuthorized ? surgeries : publicSlots.map(slotToCalendarEntry)),
-    [isAuthorized, surgeries, publicSlots]
-  );
+  const calendarEntries = useMemo(() => {
+    if (isAuthorized) return surgeries;
+    const mappedSlots = publicSlots.map(slotToCalendarEntry);
+    const hasTodaySlots = mappedSlots.some((s) => s.surgeryDate === DEMO_DAY_DATE);
+    if (hasTodaySlots || demoDismissedState) return mappedSlots;
+    const previewSlots: Surgery[] = DEMO_DAY_SPECS.map((spec) =>
+      slotToCalendarEntry({
+        id: spec.docId,
+        surgeryDate: DEMO_DAY_DATE,
+        startTime: spec.startTime,
+        durationMinutes: spec.durationMinutes,
+        surgeonName: spec.surgeonName,
+        procedureType: spec.procedureType,
+        status: spec.status,
+      })
+    );
+    return [...mappedSlots, ...previewSlots];
+  }, [isAuthorized, surgeries, publicSlots, demoDismissedState]);
 
   const tomorrowCount = useMemo(() => {
     const tomorrowStr = format(addDays(new Date(), 1), 'yyyy-MM-dd');
@@ -772,169 +902,111 @@ function ClinicApp() {
     [surgeries]
   );
 
-  const handleLoadDemoDay = useCallback(async () => {
-    if (!user || !userEmail || !canEdit || addingSample) return;
-    setAddingSample(true);
-    try {
-      const sampleDate = '2026-12-30';
-      const ratePerGraft = Number.isFinite(settings.defaultRatePerGraft)
-        ? settings.defaultRatePerGraft
-        : 1.5;
-
-      const demoSpecs: Array<{
-        patientName: string;
-        patientPhone: string;
-        surgeonName: string;
-        startTime: string;
-        durationMinutes: number;
-        procedureType: Surgery['procedureType'];
-        status: Surgery['status'];
-        graftCount: number;
-        remarks: string;
-      }> = [
-        {
-          patientName: 'Ahmed Raza (Demo)',
-          patientPhone: '+923001110001',
-          surgeonName: 'Dr. M Humayun Mohmand',
-          startTime: '09:00',
-          durationMinutes: 180,
-          procedureType: 'FUE (Head / Scalp)',
-          status: 'Confirmed',
-          graftCount: 2500,
-          remarks: 'Demo preview case — Dr. M Humayun Mohmand (Morning). Edit or delete anytime.',
-        },
-        {
-          patientName: 'Bilal Khan (Demo)',
-          patientPhone: '+923001110002',
-          surgeonName: 'Dr. M Humayun Mohmand',
-          startTime: '13:30',
-          durationMinutes: 180,
-          procedureType: 'FUT + FUE',
-          status: 'Scheduled',
-          graftCount: 3200,
-          remarks: 'Demo preview case — Dr. M Humayun Mohmand (Afternoon). Edit or delete anytime.',
-        },
-        {
-          patientName: 'Usman Tariq (Demo)',
-          patientPhone: '+923001110003',
-          surgeonName: 'Dr. Shahrukh Mohmand',
-          startTime: '09:30',
-          durationMinutes: 180,
-          procedureType: 'FUE Beard',
-          status: 'Confirmed',
-          graftCount: 1800,
-          remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Morning). Edit or delete anytime.',
-        },
-        {
-          patientName: 'Saad Mahmood (Demo)',
-          patientPhone: '+923001110004',
-          surgeonName: 'Dr. Shahrukh Mohmand',
-          startTime: '14:00',
-          durationMinutes: 150,
-          procedureType: 'Scar Revision',
-          status: 'Scheduled',
-          graftCount: 800,
-          remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Afternoon). Edit or delete anytime.',
-        },
-        {
-          patientName: 'Faisal Qureshi (Demo)',
-          patientPhone: '+923001110005',
-          surgeonName: 'Dr. Zehra Aslam',
-          startTime: '10:00',
-          durationMinutes: 180,
-          procedureType: 'FUE Head + Chin',
-          status: 'Confirmed',
-          graftCount: 2800,
-          remarks: 'Demo preview case — Dr. Zehra Aslam (Morning). Edit or delete anytime.',
-        },
-        {
-          patientName: 'Hamza Siddiqui (Demo)',
-          patientPhone: '+923001110006',
-          surgeonName: 'Dr. Zehra Aslam',
-          startTime: '14:30',
-          durationMinutes: 180,
-          procedureType: 'FUE Mustache',
-          status: 'Rescheduled',
-          graftCount: 600,
-          remarks: 'Demo preview case — Dr. Zehra Aslam (Afternoon). Edit or delete anytime.',
-        },
-      ];
-
+  const seedDemoCases = useCallback(
+    async (opts?: { jumpToDate?: boolean; silentIfExists?: boolean }) => {
+      if (!user || !userEmail || !canEdit || addingSample) return;
+      const existingIds = new Set(surgeries.map((s) => s.id));
       const existingKeys = new Set(
         surgeries
-          .filter((s) => s.surgeryDate === sampleDate && s.referredBy === 'Demo Preview')
+          .filter((s) => s.surgeryDate === DEMO_DAY_DATE && s.referredBy === 'Demo Preview')
           .map((s) => `${s.surgeonName}|${s.startTime}`)
       );
 
-      const toInsert = demoSpecs.filter(
-        (item) => !existingKeys.has(`${item.surgeonName}|${item.startTime}`)
+      const toInsert = DEMO_DAY_SPECS.filter(
+        (item) =>
+          !existingIds.has(item.docId) && !existingKeys.has(`${item.surgeonName}|${item.startTime}`)
       );
 
       if (toInsert.length === 0) {
-        setCurrentDate(new Date('2026-12-30T12:00:00'));
-        setCalendarMode('day');
-        showToast('All 6 demo appointments are already loaded on Dec 30');
+        if (!opts?.silentIfExists) {
+          setCurrentDate(new Date(`${DEMO_DAY_DATE}T12:00:00`));
+          setCalendarMode('day');
+          showToast('All 6 demo appointments are already loaded on Dec 30');
+        }
         return;
       }
 
-      const batch = writeBatch(db);
-      for (const spec of toInsert) {
-        const base = calculateFinancials(spec.graftCount, ratePerGraft, 0);
-        const advancePayment = Math.round(base.totalCharges * 0.3);
-        const { totalCharges, remainingBalance } = calculateFinancials(
-          spec.graftCount,
-          ratePerGraft,
-          advancePayment
-        );
-        const docId = doc(collection(db, 'surgeries')).id;
-        batch.set(doc(db, 'surgeries', docId), {
-          caseId: generateCaseId(sampleDate),
-          surgeryDate: sampleDate,
-          startTime: spec.startTime,
-          durationMinutes: spec.durationMinutes,
-          patientName: spec.patientName,
-          patientPhone: spec.patientPhone,
-          patientPhoneCountry: 'PK',
-          referredBy: 'Demo Preview',
-          surgeonName: spec.surgeonName,
-          assistantName: '',
-          procedureType: spec.procedureType,
-          procedureOther: '',
-          status: spec.status,
-          graftCount: spec.graftCount,
-          ratePerGraft,
-          totalCharges,
-          advancePayment,
-          remainingBalance,
-          remarks: spec.remarks,
-          createdByUid: user.uid,
-          createdByEmail: userEmail,
-          updatedByEmail: userEmail,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      setAddingSample(true);
+      try {
+        const batch = writeBatch(db);
+        for (const spec of toInsert) {
+          batch.set(doc(db, 'surgeries', spec.docId), {
+            caseId: spec.caseId,
+            surgeryDate: DEMO_DAY_DATE,
+            startTime: spec.startTime,
+            durationMinutes: spec.durationMinutes,
+            patientName: spec.patientName,
+            patientPhone: spec.patientPhone,
+            patientPhoneCountry: 'PK',
+            referredBy: 'Demo Preview',
+            surgeonName: spec.surgeonName,
+            assistantName: '',
+            procedureType: spec.procedureType,
+            procedureOther: '',
+            status: spec.status,
+            graftCount: spec.graftCount,
+            ratePerGraft: 0,
+            totalCharges: 0,
+            advancePayment: 0,
+            remainingBalance: 0,
+            remarks: spec.remarks,
+            createdByUid: user.uid,
+            createdByEmail: userEmail,
+            updatedByEmail: userEmail,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
 
-        batch.set(doc(db, 'publicSlots', docId), {
-          surgeryDate: sampleDate,
-          startTime: spec.startTime,
-          durationMinutes: spec.durationMinutes,
-          surgeonName: spec.surgeonName,
-          procedureType: spec.procedureType,
-          status: spec.status,
-          updatedAt: serverTimestamp(),
-        });
+          batch.set(doc(db, 'publicSlots', spec.docId), {
+            surgeryDate: DEMO_DAY_DATE,
+            startTime: spec.startTime,
+            durationMinutes: spec.durationMinutes,
+            surgeonName: spec.surgeonName,
+            procedureType: spec.procedureType,
+            status: spec.status,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        await batch.commit();
+        setDemoDismissed(false);
+        setDemoDismissedState(false);
+        if (opts?.jumpToDate) {
+          setCurrentDate(new Date(`${DEMO_DAY_DATE}T12:00:00`));
+          setCalendarMode('day');
+        }
+        if (!opts?.silentIfExists) {
+          showToast(`Added ${toInsert.length} demo appointments on Dec 30 (2 per doctor)`);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, 'surgeries');
+      } finally {
+        setAddingSample(false);
       }
+    },
+    [user, userEmail, canEdit, addingSample, surgeries, showToast]
+  );
 
-      await batch.commit();
-      setCurrentDate(new Date('2026-12-30T12:00:00'));
-      setCalendarMode('day');
-      showToast(`Added ${toInsert.length} demo appointments on Dec 30 (2 per doctor)`);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, 'surgeries');
-    } finally {
-      setAddingSample(false);
+  const handleLoadDemoDay = useCallback(async () => {
+    setDemoDismissed(false);
+    setDemoDismissedState(false);
+    await seedDemoCases({ jumpToDate: true, silentIfExists: false });
+  }, [seedDemoCases]);
+
+  // Automatically load the 6 Dec 30 demo appointments once for authorized editors/admins if missing and not removed
+  useEffect(() => {
+    if (!authReady || !user || !canEdit || dataLoading) return;
+    if (demoSeedAttemptedRef.current || demoDismissedState) return;
+    const dec30Count = surgeries.filter((s) => s.surgeryDate === DEMO_DAY_DATE).length;
+    if (dec30Count >= 6) {
+      demoSeedAttemptedRef.current = true;
+      return;
     }
-  }, [user, userEmail, canEdit, addingSample, settings.defaultRatePerGraft, surgeries, showToast]);
+    if (dec30Count === 0) {
+      demoSeedAttemptedRef.current = true;
+      void seedDemoCases({ jumpToDate: false, silentIfExists: true });
+    }
+  }, [authReady, user, canEdit, dataLoading, demoDismissedState, surgeries, seedDemoCases]);
 
   const handleClearDemoCases = useCallback(async () => {
     if (!isAdmin || demoCases.length === 0 || addingSample) return;
@@ -946,6 +1018,8 @@ function ClinicApp() {
         batch.delete(doc(db, 'publicSlots', c.id));
       }
       await batch.commit();
+      setDemoDismissed(true);
+      setDemoDismissedState(true);
       showToast(`Removed ${demoCases.length} demo appointments`);
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, 'surgeries');
