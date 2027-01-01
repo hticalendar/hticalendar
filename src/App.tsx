@@ -1264,7 +1264,7 @@ function ClinicApp() {
           )}
         </div>
 
-        {/* Center: Search by Patient Name, Phone ID, or Case ID (Authorized Staff Only) */}
+        {/* Center: Search by MR Number, Phone ID, Name, or Case ID (Authorized Staff Only) */}
         {isAuthorized && section === 'calendar' && (
           <button
             type="button"
@@ -1272,23 +1272,12 @@ function ClinicApp() {
             className="hidden md:flex items-center gap-2 flex-1 max-w-sm px-4 py-2 text-xs text-[#4C6288] bg-white/92 border border-[#DCE7F6] hover:bg-white rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.07)] transition-all text-left"
           >
             <Search className="w-3.5 h-3.5 text-[#0B358A] shrink-0" />
-            <span className="truncate">Search name, phone ID, or Case ID...</span>
+            <span className="truncate">Search MR Number, Phone ID, Name, or Case ID...</span>
           </button>
         )}
 
         {/* Right: Elevated white circular & pill website controls */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {isAuthorized && section === 'calendar' && (
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              className="md:hidden w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/95 hover:bg-white text-[#0B358A] border border-[#DCE7F6] shadow-[0_3px_12px_rgba(11,53,138,0.10)]"
-              aria-label="Search patients"
-              title="Search name, phone ID, or Case ID"
-            >
-              <Search className="w-4 h-4" />
-            </button>
-          )}
 
           <TomorrowNotifications
             entries={calendarEntries}
@@ -1554,6 +1543,20 @@ function ClinicApp() {
       <main className="flex-1 px-3 py-3 sm:p-5 pb-8 max-w-[1600px] w-full mx-auto space-y-3">
         {section === 'calendar' && (
           <>
+            {/* Mobile Full-Width Search & ID Tracking Bar (Authorized Staff Only) */}
+            {isAuthorized && (
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                className="md:hidden w-full flex items-center gap-2.5 px-4 py-2.5 text-xs text-[#4C6288] bg-white/95 backdrop-blur-sm border border-[#E1EBF8] hover:bg-white rounded-full shadow-[0_4px_16px_rgba(11,53,138,0.07)] transition-all text-left"
+              >
+                <Search className="w-4 h-4 text-[#0B358A] shrink-0" />
+                <span className="truncate font-medium">
+                  Search MR Number, Phone ID, Name, or Case ID...
+                </span>
+              </button>
+            )}
+
             {/* Unified Floating Date Pill + Surgeon Filter + View Mode Tabs */}
             <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
               {/* Floating white unified Date Navigation Pill */}

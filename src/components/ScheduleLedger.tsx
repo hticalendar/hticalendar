@@ -147,7 +147,7 @@ export function ScheduleLedger({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search patient, phone, surgeon, referral, or remarks..."
+              placeholder="Search MR Number, phone ID, patient, surgeon, or remarks..."
               className="w-full pl-9 pr-3 py-2 text-sm bg-[#F6F7F9] border border-[#E2E6EC] rounded-lg text-[#181E2E] placeholder:text-[#7B8599] focus:outline-none focus:bg-white focus:border-[#232C8A]"
             />
           </div>

@@ -272,6 +272,11 @@ export function CalendarViews({
                             <div className="font-medium truncate">
                               {visitorMode ? 'Booked Slot' : s.patientName}
                             </div>
+                            {!visitorMode && s.mrNumber && (
+                              <div className="text-[9.5px] font-mono tabular-nums font-semibold opacity-85 truncate">
+                                MR: {s.mrNumber}
+                              </div>
+                            )}
                             <div className="hidden sm:block text-[10px] opacity-80 truncate">
                               {formatProcedureShort(s.procedureType, s.procedureOther)} · {s.surgeonName}
                             </div>
@@ -448,6 +453,11 @@ export function CalendarViews({
                           <div className="text-xs font-semibold truncate leading-tight mt-0.5">
                             {visitorMode ? 'Booked Slot' : s.patientName}
                           </div>
+                          {!visitorMode && s.mrNumber && height >= 54 && (
+                            <div className="text-[9.5px] font-mono tabular-nums font-semibold opacity-85 truncate leading-tight">
+                              MR: {s.mrNumber}
+                            </div>
+                          )}
                           {height >= 64 && (
                             <div className="text-[11px] opacity-85 truncate mt-0.5">
                               {formatProcedureShort(s.procedureType, s.procedureOther)}
@@ -713,6 +723,11 @@ export function CalendarViews({
                           <div className="text-[11px] font-semibold leading-tight mt-0.5 line-clamp-2 break-words">
                             {visitorMode ? 'Booked Slot' : s.patientName}
                           </div>
+                          {!visitorMode && s.mrNumber && (
+                            <div className="text-[9px] font-mono tabular-nums font-bold opacity-90 leading-tight truncate mt-0.5">
+                              MR {s.mrNumber}
+                            </div>
+                          )}
                           {height >= 64 && (
                             <div className="text-[9.5px] opacity-85 leading-tight mt-0.5 line-clamp-2 break-words">
                               {formatProcedureShort(s.procedureType, s.procedureOther)}
