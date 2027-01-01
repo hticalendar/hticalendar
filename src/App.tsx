@@ -1289,6 +1289,18 @@ function ClinicApp() {
             </button>
           )}
 
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setSection('team')}
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg transition-colors whitespace-nowrap"
+              title="Add or remove Admins and staff"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Admins</span>
+            </button>
+          )}
+
           {canEdit && (
             <button
               type="button"
@@ -1378,7 +1390,7 @@ function ClinicApp() {
                         className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
                       >
                         <ShieldCheck className="w-3.5 h-3.5 text-[#525E76]" />
-                        <span>Team Access (Gmail)</span>
+                        <span>Admins & Team</span>
                       </button>
                     )}
                     <button

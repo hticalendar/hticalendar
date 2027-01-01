@@ -70,10 +70,11 @@ export function TeamAccessView({
         <div className="lg:col-span-8 bg-white border border-[#E2E6EC] rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-[#E2E6EC] bg-[#FAFBFC]">
             <h2 className="font-display text-sm font-semibold text-[#181E2E]">
-              Authorized Gmail Accounts
+              Admins & Staff Accounts
             </h2>
             <p className="text-xs text-[#586276] mt-0.5">
-              Only active accounts listed here can open patient data after signing in with Google.
+              Only active accounts listed here can open patient data and edit the calendar after
+              signing in with Email & Password or Google.
             </p>
           </div>
 
@@ -185,10 +186,11 @@ export function TeamAccessView({
         >
           <div>
             <h3 className="font-display text-sm font-semibold text-[#181E2E]">
-              Authorize Gmail Account
+              Add Admin or Staff
             </h3>
             <p className="text-xs text-[#586276] mt-0.5">
-              Staff members receive access immediately upon signing in with Google.
+              Grant full Admin, Editor, or Viewer access immediately after they sign in with
+              Password or Google.
             </p>
           </div>
 
@@ -199,13 +201,13 @@ export function TeamAccessView({
           )}
 
           <div>
-            <label className="block text-xs font-medium text-[#334155] mb-1.5">Gmail Address</label>
+            <label className="block text-xs font-medium text-[#334155] mb-1.5">Email Address</label>
             <input
               type="email"
               value={email}
               maxLength={LIMITS.emailMax}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="colleague@gmail.com"
+              placeholder="doctor@gmail.com"
               className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
             />
           </div>
@@ -217,7 +219,7 @@ export function TeamAccessView({
               value={name}
               maxLength={LIMITS.staffNameMax}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Sara Khan"
+              placeholder="e.g. Dr. Humayun"
               className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
             />
           </div>
@@ -231,7 +233,7 @@ export function TeamAccessView({
             >
               <option value="editor">Editor — Add, edit & reschedule surgeries</option>
               <option value="viewer">Viewer — Read-only schedule access</option>
-              <option value="admin">Admin — Full access including team & deletes</option>
+              <option value="admin">Admin — Full access (add/remove admins & deletes)</option>
             </select>
           </div>
 
@@ -241,7 +243,7 @@ export function TeamAccessView({
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#232C8A] hover:bg-[#1A226F] disabled:opacity-60 rounded-lg transition-colors"
           >
             <UserPlus className="w-4 h-4" />
-            {saving ? 'Authorizing...' : 'Authorize Account'}
+            {saving ? 'Adding...' : 'Add Admin / Staff'}
           </button>
         </form>
       </div>
@@ -277,7 +279,7 @@ export function TeamAccessView({
                 <td className="px-4 py-2.5 text-[#7B8599]">No</td>
               </tr>
               <tr>
-                <td className="px-5 py-2.5">Export schedule CSV</td>
+                <td className="px-5 py-2.5">Export schedule Excel (.xlsx)</td>
                 <td className="px-4 py-2.5 text-[#15803D] font-medium">Allowed</td>
                 <td className="px-4 py-2.5 text-[#15803D] font-medium">Allowed</td>
                 <td className="px-4 py-2.5 text-[#15803D] font-medium">Allowed</td>
@@ -289,7 +291,7 @@ export function TeamAccessView({
                 <td className="px-4 py-2.5 text-[#7B8599]">No</td>
               </tr>
               <tr>
-                <td className="px-5 py-2.5">Manage Gmail staff, surgeons & clinic settings</td>
+                <td className="px-5 py-2.5">Add/remove Admins, staff, surgeons & clinic settings</td>
                 <td className="px-4 py-2.5 text-[#15803D] font-medium">Allowed</td>
                 <td className="px-4 py-2.5 text-[#7B8599]">No</td>
                 <td className="px-4 py-2.5 text-[#7B8599]">No</td>
