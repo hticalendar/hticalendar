@@ -1202,7 +1202,7 @@ function ClinicApp() {
   return (
     <div className="min-h-screen bg-[#ECEFF7] flex flex-col">
       {/* Compact HTI Navy Header with Crimson Logo Accent */}
-      <header className="sticky top-0 z-30 bg-[#1E2677] border-b-[3px] border-[#E31E24] shrink-0 shadow-sm safe-top safe-x">
+      <header className="sticky top-0 z-40 bg-[#1E2677] border-b-[3px] border-[#E31E24] shrink-0 shadow-sm safe-top safe-x">
         <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
         {/* Left: Logo + Back/Title */}
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
@@ -1517,7 +1517,7 @@ function ClinicApp() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col safe-x">
-      <main className="flex-1 p-3 sm:p-5 pb-8 max-w-[1600px] w-full mx-auto space-y-3">
+      <main className="flex-1 px-2.5 py-2.5 sm:p-5 pb-8 max-w-[1600px] w-full mx-auto space-y-2.5 sm:space-y-3">
         {section === 'calendar' && (
           <>
             {/* Compact Calendar Navigation Row */}
@@ -1606,7 +1606,7 @@ function ClinicApp() {
 
             {/* Clean Unboxed Doctor Color Legend with Appointment Counts & Color Picker for Admin/Editor */}
             {effectiveSurgeons.some((s) => s.active) && (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-xs text-[#525E76]">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:gap-x-4 sm:gap-y-2 px-0.5 sm:px-1 text-[11px] sm:text-xs text-[#525E76]">
                 {effectiveSurgeons
                   .filter((s) => s.active)
                   .map((s) => {

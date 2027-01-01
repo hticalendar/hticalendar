@@ -481,27 +481,77 @@ export function CalendarViews({
   const totalDayGrafts = activeDayCases.reduce((sum, c) => sum + c.graftCount, 0);
   const conflictCount = activeDayCases.filter((c) => conflictMap.has(c.id)).length;
 
-  const hasThreeOrMoreLanes = positioned.some((p) => p.totalLanes >= 3);
+  const shortDoctorName = (name: string): string => {
+    const cleaned = name.replace(/^Dr\.\s*/i, '').trim();
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return name;
+    // Skip single-letter middle/first initials like "M" in "M Humayun Mohmand"
+    const meaningful = parts.find((p) => p.replace(/\./g, '').length > 1) || parts[0];
+    return meaningful;
+  };
+
+  const compactHourLabel = (hour: number): string => {
+    if (hour === 0) return '12 AM';
+    if (hour === 12) return '12 PM';
+    return hour > 12 ? `${hour - 12} PM` : `${hour} AM`;
+  };
+
+  const compactTimeShort = (time24: string): string => {
+    const [hStr, mStr] = time24.split(':');
+    const h = Number(hStr);
+    const m = Number(mStr);
+    const period = h >= 12 ? 'p' : 'a';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return m === 0 ? `${h12}${period}` : `${h12}:${String(m).padStart(2, '0')}${period}`;
+  };
+
+  // Build ordered doctor columns for mobile side-by-side timeline
+  const doctorColMap = new Map<string, { key: string; name: string; cases: Surgery[] }>();
+  for (const s of dayCases) {
+    const key = s.surgeonName.trim().toLowerCase() || 'unassigned';
+    const existing = doctorColMap.get(key);
+    if (existing) {
+      existing.cases.push(s);
+    } else {
+      doctorColMap.set(key, { key, name: s.surgeonName || 'Unassigned', cases: [s] });
+    }
+  }
+  const activeSurgeonOrder = surgeons.map((s) => s.name.trim().toLowerCase());
+  const mobileDoctorCols = Array.from(doctorColMap.values()).sort((a, b) => {
+    const ai = activeSurgeonOrder.indexOf(a.key);
+    const bi = activeSurgeonOrder.indexOf(b.key);
+    if (ai !== -1 && bi !== -1) return ai - bi;
+    if (ai !== -1) return -1;
+    if (bi !== -1) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  const MOBILE_HOUR_HEIGHT = 56;
+  const mobileGridHeight = hours.length * MOBILE_HOUR_HEIGHT;
+  const useSingleColumnFallback = mobileDoctorCols.length === 0;
+  const mobileColCount = Math.max(1, mobileDoctorCols.length);
+  const mobileWrapStyle =
+    mobileColCount > 3 ? { minWidth: `${44 + mobileColCount * 108}px` } : undefined;
 
   return (
     <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
-      <div className="px-3.5 sm:px-4 py-3 border-b border-[#D2D9EC] bg-[#E6EBF8] flex flex-wrap items-center justify-between gap-2">
-        <div>
+      <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[#D2D9EC] bg-[#E6EBF8] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+        <div className="min-w-0">
           <h3 className="font-display text-sm font-semibold text-[#1E2677]">
             Operating Timeline
           </h3>
-          <p className="text-xs text-[#525E76]">
-            {canEdit ? 'Tap any open hour to book, or tap an appointment to edit' : 'Read-only daily time map'}
+          <p className="text-[11px] sm:text-xs text-[#525E76]">
+            {canEdit ? 'Tap any open hour to book, or tap a slot to edit' : 'Read-only daily time map'}
           </p>
         </div>
-        <div className="flex items-center gap-3 text-xs text-[#525E76]">
-          <span className="font-mono tabular-nums font-medium text-[#1E2677]">
+        <div className="flex items-center gap-2.5 text-[11px] sm:text-xs text-[#525E76] shrink-0">
+          <span className="font-mono tabular-nums font-medium text-[#1E2677] whitespace-nowrap">
             {visitorMode
               ? `${activeDayCases.length} booked slot${activeDayCases.length === 1 ? '' : 's'}`
               : `${activeDayCases.length} case${activeDayCases.length === 1 ? '' : 's'} · ${totalDayGrafts.toLocaleString()} grafts`}
           </span>
           {conflictCount > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium text-[#D92228]">
+            <span className="inline-flex items-center gap-1 font-medium text-[#D92228] whitespace-nowrap">
               <AlertTriangle className="w-3.5 h-3.5" />
               {conflictCount} overlap{conflictCount > 1 ? 's' : ''}
             </span>
@@ -509,122 +559,287 @@ export function CalendarViews({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-      <div
-        className={`grid grid-cols-[54px_minmax(0,1fr)] sm:grid-cols-[68px_minmax(0,1fr)] ${
-          hasThreeOrMoreLanes ? 'min-w-[560px] md:min-w-0' : ''
-        }`}
-        style={{ height: gridHeight }}
-      >
-        <div className="relative bg-[#FAFBFC] border-r border-[#EDF0F4]">
-          {hours.map((hour, idx) => (
+      {/* MOBILE VIEW: All simultaneous doctors (up to 3) side-by-side cleanly on screen */}
+      <div className="md:hidden overflow-x-auto">
+        <div className="w-full" style={mobileWrapStyle}>
+          {!useSingleColumnFallback && (
             <div
-              key={hour}
-              className="absolute left-0 right-0 pr-1.5 sm:pr-2.5 text-right font-mono tabular-nums text-[10px] sm:text-[11px] text-[#7B8599]"
-              style={{ top: idx * HOUR_HEIGHT + 6 }}
+              className="grid border-b border-[#D2D9EC] bg-[#F4F6FC]"
+              style={{ gridTemplateColumns: `44px repeat(${mobileColCount}, minmax(0, 1fr))` }}
             >
-              {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
+              <div className="px-1 py-2 text-[9px] font-mono text-[#738099] flex items-center justify-center border-r border-[#E3E7F3]">
+                Time
+              </div>
+              {mobileDoctorCols.map((col, idx) => {
+                const matchedSurgeon = surgeons.find(
+                  (sg) => sg.name.trim().toLowerCase() === col.key
+                );
+                const swatch = matchedSurgeon
+                  ? (SURGEON_COLORS[matchedSurgeon.colorKey] || SURGEON_COLORS.indigo).swatch
+                  : SURGEON_COLORS.indigo.swatch;
+                const activeCount = col.cases.filter((c) => c.status !== 'Cancelled').length;
+                return (
+                  <div
+                    key={col.key}
+                    className={`px-1 py-2 flex items-center justify-center gap-1 min-w-0 ${
+                      idx > 0 ? 'border-l border-[#E3E7F3]' : ''
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-[2px] shrink-0 ${swatch}`} />
+                    <span className="text-[11px] font-semibold text-[#1E2677] truncate">
+                      {shortDoctorName(col.name)}
+                    </span>
+                    <span className="text-[10px] font-mono tabular-nums text-[#525E76] shrink-0">
+                      ({activeCount})
+                    </span>
+                  </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          )}
 
-        <div className="relative bg-white">
-          {hours.map((hour, idx) => (
-            <div
-              key={hour}
-              onClick={() => {
-                if (!canEdit) return;
-                onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
-              }}
-              className={`absolute left-0 right-0 border-t border-[#F1F3F6] px-3 ${
-                canEdit ? 'hover:bg-[#F6F7F9] cursor-pointer group' : ''
-              }`}
-              style={{ top: idx * HOUR_HEIGHT, height: HOUR_HEIGHT }}
-            >
-              {canEdit && (
-                <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[#232C8A] font-medium pt-1 inline-block transition-opacity">
-                  + Book {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
-                </span>
-              )}
+          <div
+            className="grid"
+            style={{
+              height: mobileGridHeight,
+              gridTemplateColumns: `44px repeat(${mobileColCount}, minmax(0, 1fr))`,
+            }}
+          >
+            {/* Compact single-line mobile hour labels */}
+            <div className="relative bg-[#FAFBFC] border-r border-[#E3E7F3]">
+              {hours.map((hour, idx) => (
+                <div
+                  key={hour}
+                  className="absolute left-0 right-0 pr-1 text-right font-mono tabular-nums text-[10px] text-[#64748B] whitespace-nowrap leading-none"
+                  style={{ top: idx * MOBILE_HOUR_HEIGHT + 5 }}
+                >
+                  {compactHourLabel(hour)}
+                </div>
+              ))}
             </div>
-          ))}
 
-          {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
-            const rawTop = ((startMin - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
-            const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
-            const top = Math.max(0, Math.min(gridHeight - 36, rawTop));
-            const height = Math.max(46, Math.min(gridHeight - top, rawHeight));
-            const widthPct = 100 / totalLanes;
-            const leftPct = lane * widthPct;
-            const palette = getAppointmentPalette(s, surgeons);
-            const hasConflict = conflictMap.has(s.id);
-            const isCancelled = s.status === 'Cancelled';
-
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => onOpenSurgery(s)}
-                className={`group absolute text-left rounded-lg border p-2 sm:p-2.5 overflow-hidden z-10 transition-colors ${
-                  hasConflict
-                    ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D] hover:bg-[#FDE4E4]'
-                    : isCancelled
-                    ? 'bg-[#F6F7F9] border-[#E2E6EC] text-[#7B8599] line-through'
-                    : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.97]`
-                }`}
-                style={{
-                  top: top + 2,
-                  height: height - 4,
-                  left: `calc(${leftPct}% + 4px)`,
-                  width: `calc(${widthPct}% - 8px)`,
-                }}
-              >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums font-medium">
-                  <span className="truncate">{formatTimeRange(s.startTime, s.durationMinutes)}</span>
-                  <span className="inline-flex items-center gap-1.5 shrink-0">
-                    {hasConflict && (
-                      <span className="inline-flex items-center gap-1 text-[#D92228]">
-                        <AlertTriangle className="w-3 h-3" />
-                        Overlap
-                      </span>
-                    )}
-                    {!visitorMode && canEdit && (
-                      <span
-                        className="w-5 h-5 rounded-md inline-flex items-center justify-center bg-white/70 opacity-65 group-hover:opacity-100 transition-opacity"
-                        title="Edit appointment"
-                        aria-hidden="true"
-                      >
-                        <Pencil className="w-3 h-3" />
-                      </span>
-                    )}
+            {useSingleColumnFallback ? (
+              <div className="relative bg-white">
+                {hours.map((hour, idx) => (
+                  <div
+                    key={hour}
+                    onClick={() => {
+                      if (!canEdit) return;
+                      onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
+                    }}
+                    className={`absolute left-0 right-0 border-t border-[#F1F3F6] px-2 ${
+                      canEdit ? 'active:bg-[#EEF1FC] cursor-pointer' : ''
+                    }`}
+                    style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
+                  />
+                ))}
+                <div className="absolute inset-0 flex items-start justify-center pt-16 px-4 pointer-events-none">
+                  <span className="text-xs text-[#738099] text-center">
+                    No appointments scheduled on this day.
                   </span>
                 </div>
-                <div className="text-sm font-semibold truncate mt-1">
-                  {visitorMode ? 'Booked Slot' : s.patientName}
-                </div>
-                {height >= 72 && (
-                  <div className="text-xs opacity-85 truncate mt-0.5">
-                    {formatProcedureDisplay(s.procedureType, s.procedureOther)}
-                    {!visitorMode && s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''}
+              </div>
+            ) : (
+              mobileDoctorCols.map((col, colIdx) => {
+                const colPositioned = layoutDaySurgeries(col.cases);
+                return (
+                  <div
+                    key={col.key}
+                    className={`relative bg-white ${colIdx > 0 ? 'border-l border-[#E3E7F3]' : ''}`}
+                  >
+                    {hours.map((hour, idx) => (
+                      <div
+                        key={hour}
+                        onClick={() => {
+                          if (!canEdit) return;
+                          onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
+                        }}
+                        className={`absolute left-0 right-0 border-t border-[#F1F3F6] ${
+                          canEdit ? 'active:bg-[#EEF1FC] cursor-pointer' : ''
+                        }`}
+                        style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
+                      />
+                    ))}
+
+                    {colPositioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
+                      const rawTop = ((startMin - startMinutesOfGrid) / 60) * MOBILE_HOUR_HEIGHT;
+                      const rawHeight = ((endMin - startMin) / 60) * MOBILE_HOUR_HEIGHT;
+                      const top = Math.max(0, Math.min(mobileGridHeight - 36, rawTop));
+                      const height = Math.max(44, Math.min(mobileGridHeight - top, rawHeight));
+                      const widthPct = 100 / totalLanes;
+                      const leftPct = lane * widthPct;
+                      const palette = getAppointmentPalette(s, surgeons);
+                      const hasConflict = conflictMap.has(s.id);
+                      const isCancelled = s.status === 'Cancelled';
+                      const endHour = Math.floor(endMin / 60);
+                      const endMinute = endMin % 60;
+                      const endTimeStr = `${String(endHour % 24).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
+
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => onOpenSurgery(s)}
+                          className={`absolute text-left rounded-md border px-1.5 py-1 overflow-hidden z-10 flex flex-col active:brightness-95 transition-colors ${
+                            hasConflict
+                              ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D]'
+                              : isCancelled
+                              ? 'bg-[#F6F7F9] border-[#E2E6EC] text-[#7B8599] line-through'
+                              : `${palette.bg} ${palette.border} ${palette.text}`
+                          }`}
+                          style={{
+                            top: top + 1,
+                            height: height - 2,
+                            left: `calc(${leftPct}% + 2px)`,
+                            width: `calc(${widthPct}% - 4px)`,
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-0.5 text-[9.5px] font-mono tabular-nums font-semibold leading-tight">
+                            <span className="truncate">
+                              {compactTimeShort(s.startTime)}–{compactTimeShort(endTimeStr)}
+                            </span>
+                            {hasConflict ? (
+                              <AlertTriangle className="w-2.5 h-2.5 text-[#D92228] shrink-0" />
+                            ) : !visitorMode && canEdit ? (
+                              <Pencil className="w-2.5 h-2.5 opacity-70 shrink-0" aria-hidden="true" />
+                            ) : null}
+                          </div>
+                          <div className="text-[11px] font-semibold leading-tight mt-0.5 line-clamp-2 break-words">
+                            {visitorMode ? 'Booked Slot' : s.patientName}
+                          </div>
+                          {height >= 64 && (
+                            <div className="text-[9.5px] opacity-85 leading-tight mt-0.5 line-clamp-2 break-words">
+                              {formatProcedureShort(s.procedureType, s.procedureOther)}
+                            </div>
+                          )}
+                          {height >= 96 && !visitorMode && s.graftCount > 0 && (
+                            <div className="text-[9px] font-mono tabular-nums opacity-75 leading-tight mt-auto pt-0.5 truncate">
+                              {s.graftCount.toLocaleString()} grafts
+                            </div>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-                )}
-                {height >= 96 && (
-                  <div className="text-xs opacity-75 truncate mt-1">
-                    {s.surgeonName}
-                    {!visitorMode && s.assistantName ? ` · Asst. ${s.assistantName}` : ''}
-                  </div>
-                )}
-                {height >= 124 && !visitorMode && (
-                  <div className="text-[11px] opacity-70 truncate mt-1">
-                    {s.status}
-                    {s.patientPhone ? ` · ${s.patientPhone}` : ''}
-                  </div>
-                )}
-              </button>
-            );
-          })}
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
+
+      {/* DESKTOP / TABLET VIEW: Spacious full-width operating timeline */}
+      <div className="hidden md:block">
+        <div className="grid grid-cols-[68px_minmax(0,1fr)]" style={{ height: gridHeight }}>
+          <div className="relative bg-[#FAFBFC] border-r border-[#EDF0F4]">
+            {hours.map((hour, idx) => (
+              <div
+                key={hour}
+                className="absolute left-0 right-0 pr-2.5 text-right font-mono tabular-nums text-[11px] text-[#7B8599] whitespace-nowrap"
+                style={{ top: idx * HOUR_HEIGHT + 6 }}
+              >
+                {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
+              </div>
+            ))}
+          </div>
+
+          <div className="relative bg-white">
+            {hours.map((hour, idx) => (
+              <div
+                key={hour}
+                onClick={() => {
+                  if (!canEdit) return;
+                  onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
+                }}
+                className={`absolute left-0 right-0 border-t border-[#F1F3F6] px-3 ${
+                  canEdit ? 'hover:bg-[#F6F7F9] cursor-pointer group' : ''
+                }`}
+                style={{ top: idx * HOUR_HEIGHT, height: HOUR_HEIGHT }}
+              >
+                {canEdit && (
+                  <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[#232C8A] font-medium pt-1 inline-block transition-opacity">
+                    + Book {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
+                  </span>
+                )}
+              </div>
+            ))}
+
+            {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
+              const rawTop = ((startMin - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
+              const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
+              const top = Math.max(0, Math.min(gridHeight - 36, rawTop));
+              const height = Math.max(46, Math.min(gridHeight - top, rawHeight));
+              const widthPct = 100 / totalLanes;
+              const leftPct = lane * widthPct;
+              const palette = getAppointmentPalette(s, surgeons);
+              const hasConflict = conflictMap.has(s.id);
+              const isCancelled = s.status === 'Cancelled';
+
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => onOpenSurgery(s)}
+                  className={`group absolute text-left rounded-lg border p-2.5 overflow-hidden z-10 transition-colors ${
+                    hasConflict
+                      ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D] hover:bg-[#FDE4E4]'
+                      : isCancelled
+                      ? 'bg-[#F6F7F9] border-[#E2E6EC] text-[#7B8599] line-through'
+                      : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.97]`
+                  }`}
+                  style={{
+                    top: top + 2,
+                    height: height - 4,
+                    left: `calc(${leftPct}% + 4px)`,
+                    width: `calc(${widthPct}% - 8px)`,
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums font-medium">
+                    <span className="truncate">{formatTimeRange(s.startTime, s.durationMinutes)}</span>
+                    <span className="inline-flex items-center gap-1.5 shrink-0">
+                      {hasConflict && (
+                        <span className="inline-flex items-center gap-1 text-[#D92228]">
+                          <AlertTriangle className="w-3 h-3" />
+                          Overlap
+                        </span>
+                      )}
+                      {!visitorMode && canEdit && (
+                        <span
+                          className="w-5 h-5 rounded-md inline-flex items-center justify-center bg-white/70 opacity-65 group-hover:opacity-100 transition-opacity"
+                          title="Edit appointment"
+                          aria-hidden="true"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                  <div className="text-sm font-semibold truncate mt-1">
+                    {visitorMode ? 'Booked Slot' : s.patientName}
+                  </div>
+                  {height >= 72 && (
+                    <div className="text-xs opacity-85 truncate mt-0.5">
+                      {formatProcedureDisplay(s.procedureType, s.procedureOther)}
+                      {!visitorMode && s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''}
+                    </div>
+                  )}
+                  {height >= 96 && (
+                    <div className="text-xs opacity-75 truncate mt-1">
+                      {s.surgeonName}
+                      {!visitorMode && s.assistantName ? ` · Asst. ${s.assistantName}` : ''}
+                    </div>
+                  )}
+                  {height >= 124 && !visitorMode && (
+                    <div className="text-[11px] opacity-70 truncate mt-1">
+                      {s.status}
+                      {s.patientPhone ? ` · ${s.patientPhone}` : ''}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );
