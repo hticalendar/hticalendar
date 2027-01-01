@@ -170,6 +170,7 @@ export interface Surgeon {
 export interface Surgery {
   id: string;
   caseId?: string; // Readable Case ID e.g. HTI-2612-A4F2
+  mrNumber?: string; // Clinic folder MR series e.g. 11938-2026
   surgeryDate: string; // YYYY-MM-DD
   patientName: string;
   patientPhone: string; // E.164 e.g. +923001234567 (also serves as Patient ID)

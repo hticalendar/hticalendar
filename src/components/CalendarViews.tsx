@@ -836,7 +836,8 @@ export function CalendarViews({
                     </div>
                   )}
                   {height >= 124 && !visitorMode && (
-                    <div className="text-[11px] opacity-70 truncate mt-1">
+                    <div className="text-[11px] opacity-75 truncate mt-1 font-mono tabular-nums">
+                      {s.mrNumber ? `MR: ${s.mrNumber} · ` : ''}
                       {s.status}
                       {s.patientPhone ? ` · ${s.patientPhone}` : ''}
                     </div>

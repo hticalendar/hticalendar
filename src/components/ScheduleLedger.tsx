@@ -61,6 +61,7 @@ export function ScheduleLedger({
         const qDigits = digitsOnly(q);
         const hay = [
           getDisplayCaseId(s),
+          s.mrNumber || '',
           s.patientName,
           s.patientPhone,
           s.referredBy,
@@ -332,8 +333,13 @@ export function ScheduleLedger({
                         </div>
                         <div className="text-[#586276]">{formatTime12h(s.startTime)}</div>
                       </td>
-                      <td className="px-3 py-2.5 font-medium text-[#181E2E] max-w-[160px] truncate">
-                        {s.patientName}
+                      <td className="px-3 py-2.5 font-medium text-[#181E2E] max-w-[160px]">
+                        <div className="truncate">{s.patientName}</div>
+                        {s.mrNumber && (
+                          <div className="text-[10px] font-mono tabular-nums font-semibold text-[#0B358A]">
+                            MR: {s.mrNumber}
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2.5 whitespace-nowrap font-mono tabular-nums text-[#334155]">
                         {formatPhonePretty(s.patientPhone, s.patientPhoneCountry)}

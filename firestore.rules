@@ -171,6 +171,7 @@ service cloud.firestore {
         ])
         && d.keys().hasOnly([
           'caseId',
+          'mrNumber',
           'surgeryDate',
           'patientName',
           'patientPhone',
@@ -197,6 +198,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && (!('caseId' in d) || (d.caseId is string && d.caseId.size() >= 4 && d.caseId.size() <= 24 && d.caseId.matches('^HTI-[A-Z0-9\\-]+$')))
+        && (!('mrNumber' in d) || (d.mrNumber is string && d.mrNumber.size() <= 20 && (d.mrNumber == '' || d.mrNumber.matches('^[0-9]{1,8}-[0-9]{4}$'))))
         && (!('cardColor' in d) || d.cardColor in ['', 'indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white'])
         && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && d.patientName is string && d.patientName.size() >= 1 && d.patientName.size() <= 140
@@ -377,6 +379,7 @@ service cloud.firestore {
         && isAuthorizedEditor()
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'caseId',
+          'mrNumber',
           'surgeryDate',
           'patientName',
           'patientPhone',

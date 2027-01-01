@@ -104,6 +104,7 @@ interface PrefillPatient {
   phone: string;
   country: string;
   referredBy: string;
+  mrNumber?: string;
 }
 
 const DEMO_DAY_DATE = '2026-12-30';

@@ -16,6 +16,7 @@ function sanitizeFormula(value: string): string {
 export function exportSurgeriesExcel(surgeries: Surgery[], filename: string): void {
   const rows = surgeries.map((s) => ({
     'Case ID': getDisplayCaseId(s),
+    'MR Number': sanitizeFormula(s.mrNumber || ''),
     'Patient Phone ID': formatPhonePretty(s.patientPhone, s.patientPhoneCountry),
     'Surgery Date': s.surgeryDate,
     'Start Time': formatTime12h(s.startTime),
@@ -35,6 +36,7 @@ export function exportSurgeriesExcel(surgeries: Surgery[], filename: string): vo
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
     { wch: 16 }, // Case ID
+    { wch: 14 }, // MR Number
     { wch: 20 }, // Phone ID
     { wch: 13 }, // Date
     { wch: 11 }, // Start Time

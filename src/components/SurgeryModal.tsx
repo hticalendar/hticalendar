@@ -24,6 +24,7 @@ import {
 import {
   DATE_REGEX,
   LIMITS,
+  MR_NUMBER_REGEX,
   TIME_REGEX,
   detectConflicts,
   digitsOnly,
@@ -35,6 +36,8 @@ import {
   generateCaseId,
   getDisplayCaseId,
   getNationalPart,
+  getNextMrNumber,
+  normalizeMrNumber,
   normalizePhoneToE164,
   parseTimeToMinutes,
   toTitleCaseName,
@@ -44,6 +47,7 @@ import { PhoneInput } from './PhoneInput';
 
 export interface SurgeryFormPayload {
   caseId: string;
+  mrNumber: string;
   surgeryDate: string;
   patientName: string;
   patientPhone: string;
@@ -70,7 +74,13 @@ interface SurgeryModalProps {
   editingSurgery: Surgery | null;
   initialDate: string;
   initialTime?: string;
-  prefillPatient?: { name: string; phone: string; country: string; referredBy: string } | null;
+  prefillPatient?: {
+    name: string;
+    phone: string;
+    country: string;
+    referredBy: string;
+    mrNumber?: string;
+  } | null;
   allSurgeries: Surgery[];
   surgeons: Surgeon[];
   settings: ClinicSettings;
@@ -111,6 +121,7 @@ export function SurgeryModal({
   onDelete,
 }: SurgeryModalProps) {
   const [caseId, setCaseId] = useState('');
+  const [mrNumber, setMrNumber] = useState('');
   const [surgeryDate, setSurgeryDate] = useState(initialDate);
   const [startTime, setStartTime] = useState(initialTime || '09:00');
   const [durationMinutes, setDurationMinutes] = useState(settings.defaultDurationMinutes || 360);
@@ -151,6 +162,7 @@ export function SurgeryModal({
 
     if (editingSurgery) {
       setCaseId(getDisplayCaseId(editingSurgery));
+      setMrNumber(editingSurgery.mrNumber || '');
       setSurgeryDate(editingSurgery.surgeryDate);
       setStartTime(editingSurgery.startTime);
       setDurationMinutes(editingSurgery.durationMinutes);
@@ -170,6 +182,11 @@ export function SurgeryModal({
       setRemarks(editingSurgery.remarks);
     } else {
       setCaseId(generateCaseId(initialDate));
+      setMrNumber(
+        prefillPatient?.mrNumber
+          ? normalizeMrNumber(prefillPatient.mrNumber)
+          : getNextMrNumber(allSurgeries, initialDate)
+      );
       setSurgeryDate(initialDate);
       setStartTime(initialTime || '09:00');
       setDurationMinutes(settings.defaultDurationMinutes || 360);
@@ -286,6 +303,11 @@ export function SurgeryModal({
       nextErrors.patientPhone = 'Enter a valid international phone number including country code.';
     }
 
+    const normalizedMr = normalizeMrNumber(mrNumber);
+    if (normalizedMr && !MR_NUMBER_REGEX.test(normalizedMr)) {
+      nextErrors.mrNumber = 'Use format like 11938-2026 (number-year).';
+    }
+
     if (!surgeonName.trim()) nextErrors.surgeonName = 'Surgeon name is required.';
     if (procedureType === 'Other' && !procedureOther.trim()) {
       nextErrors.procedureOther = 'Specify the procedure name when Other is selected.';
@@ -317,6 +339,7 @@ export function SurgeryModal({
 
     const payload: SurgeryFormPayload = {
       caseId: caseId || generateCaseId(surgeryDate),
+      mrNumber: normalizeMrNumber(mrNumber),
       surgeryDate,
       patientName: toTitleCaseName(patientName).slice(0, LIMITS.patientNameMax),
       patientPhone: normalizedPhone.e164,
@@ -456,6 +479,39 @@ export function SurgeryModal({
               </div>
 
               <div className="sm:col-span-2">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-medium text-[#334155]">
+                    MR Number (Series)
+                  </label>
+                  {!isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={() => setMrNumber(getNextMrNumber(allSurgeries, surgeryDate))}
+                      className="text-[11px] font-semibold text-[#0B358A] hover:underline"
+                    >
+                      Auto next ({getNextMrNumber(allSurgeries, surgeryDate)})
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  value={mrNumber}
+                  disabled={isReadOnly}
+                  maxLength={20}
+                  onChange={(e) => setMrNumber(e.target.value)}
+                  onBlur={() => {
+                    if (mrNumber.trim()) setMrNumber(normalizeMrNumber(mrNumber));
+                  }}
+                  placeholder="e.g. 11938-2026"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums font-semibold text-[#0B358A] bg-[#F8FBFF] border border-[#DCE7F6] rounded-lg focus:outline-none focus:border-[#0B358A] disabled:bg-[#F6F7F9]"
+                />
+                <p className="mt-1 text-[11px] text-[#6E82A4]">
+                  Sequential folder ID format (e.g. 11938-2026, 11939-2026). Leave as-is or edit manually.
+                </p>
+                {errors.mrNumber && <p className="mt-1 text-xs text-[#D92228]">{errors.mrNumber}</p>}
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-[#334155] mb-1.5">
                   Patient Name <span className="text-[#D92228]">*</span>
                 </label>
@@ -522,6 +578,7 @@ export function SurgeryModal({
                   const firstSession = orderedForFirst[orderedForFirst.length - 1];
                   const firstAgo = formatTimeSince(firstSession.surgeryDate);
                   const displayHistoryName = toTitleCaseName(matchedPatientHistory[0].patientName);
+                  const existingMr = matchedPatientHistory.find((c) => c.mrNumber)?.mrNumber || '';
                   return (
                     <div className="mt-2.5 p-3 rounded-xl bg-[#EEF4FC] border border-[#DCE7F6] text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -529,32 +586,44 @@ export function SurgeryModal({
                           Returning patient: {displayHistoryName} ({matchedPatientHistory.length}{' '}
                           {matchedPatientHistory.length === 1 ? 'previous session' : 'previous sessions'})
                         </span>
-                        {!isReadOnly && toTitleCaseName(patientName) !== displayHistoryName && (
+                        {!isReadOnly && (toTitleCaseName(patientName) !== displayHistoryName || (existingMr && normalizeMrNumber(mrNumber) !== existingMr)) && (
                           <button
                             type="button"
                             onClick={() => {
                               setPatientName(displayHistoryName);
+                              if (existingMr) setMrNumber(existingMr);
                               if (!referredBy.trim()) {
                                 setReferredBy(matchedPatientHistory[0].referredBy);
                               }
                             }}
                             className="text-[#0B358A] font-semibold underline underline-offset-2"
                           >
-                            Auto-fill name
+                            {existingMr ? `Use ${existingMr} & name` : 'Auto-fill name'}
                           </button>
                         )}
                       </div>
-                      <div className="mt-1 text-[11px] font-medium text-[#1E3A8A]">
-                        First session:{' '}
-                        <span className="font-mono tabular-nums font-semibold">
-                          {firstSession.surgeryDate}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium text-[#1E3A8A]">
+                        <span>
+                          First session:{' '}
+                          <span className="font-mono tabular-nums font-semibold">
+                            {firstSession.surgeryDate}
+                          </span>
+                          {firstAgo ? ` (${firstAgo})` : ''}
                         </span>
-                        {firstAgo ? ` (${firstAgo})` : ''}
+                        {existingMr && (
+                          <span>
+                            MR:{' '}
+                            <span className="font-mono tabular-nums font-bold text-[#0B358A]">
+                              {existingMr}
+                            </span>
+                          </span>
+                        )}
                       </div>
                       <div className="mt-1.5 space-y-1 text-[11px] text-[#334155]">
                         {matchedPatientHistory.slice(0, 3).map((prev) => (
                           <div key={prev.id}>
-                            <span className="font-mono tabular-nums">{prev.surgeryDate}</span> ·{' '}
+                            <span className="font-mono tabular-nums">{prev.surgeryDate}</span>
+                            {prev.mrNumber ? ` · MR ${prev.mrNumber}` : ''} ·{' '}
                             {prev.procedureType} · {prev.surgeonName} · {prev.graftCount.toLocaleString()} grafts
                           </div>
                         ))}

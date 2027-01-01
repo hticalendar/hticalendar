@@ -19,6 +19,34 @@ export const TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const E164_REGEX = /^\+[0-9]{6,18}$/;
 export const COUNTRY_REGEX = /^[A-Z]{2}$/;
 export const CASE_ID_REGEX = /^HTI-[A-Z0-9\-]+$/;
+export const MR_NUMBER_REGEX = /^[0-9]{1,8}-[0-9]{4}$/;
+export const MR_SERIES_START = 11938;
+
+export function normalizeMrNumber(raw: string): string {
+  return raw.trim().replace(/[\s/]+/g, '-').replace(/-+/g, '-');
+}
+
+/** Suggests the next sequential MR Number formatted like 11938-2026 based on saved records. */
+export function getNextMrNumber(
+  surgeries: Pick<Surgery, 'mrNumber'>[],
+  surgeryDate: string
+): string {
+  const year = DATE_REGEX.test(surgeryDate)
+    ? surgeryDate.slice(0, 4)
+    : String(new Date().getFullYear());
+  let maxNum = MR_SERIES_START - 1;
+  for (const s of surgeries) {
+    if (!s.mrNumber) continue;
+    const match = normalizeMrNumber(s.mrNumber).match(/^(\d{1,8})-\d{4}$/);
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n) && n > maxNum) {
+        maxNum = n;
+      }
+    }
+  }
+  return `${maxNum + 1}-${year}`;
+}
 
 export function generateCaseId(surgeryDate: string): string {
   const ym = DATE_REGEX.test(surgeryDate)

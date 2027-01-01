@@ -32,7 +32,13 @@ interface PatientLookupModalProps {
   canEdit: boolean;
   onClose: () => void;
   onOpenSurgery: (surgery: Surgery) => void;
-  onBookRepeat: (patient: { name: string; phone: string; country: string; referredBy: string }) => void;
+  onBookRepeat: (patient: {
+    name: string;
+    phone: string;
+    country: string;
+    referredBy: string;
+    mrNumber?: string;
+  }) => void;
 }
 
 interface PatientGroup {
@@ -40,6 +46,7 @@ interface PatientGroup {
   patientName: string;
   patientPhone: string;
   patientPhoneCountry: string;
+  mrNumber: string;
   referredBy: string;
   cases: Surgery[]; // newest first (matched or all)
   allTimeSessions: Surgery[]; // oldest first (active + non-cancelled prioritized for first session)
@@ -104,6 +111,8 @@ export function PatientLookupModal({
           .filter((s) => {
             const caseId = getDisplayCaseId(s).toLowerCase();
             if (caseId.includes(raw)) return true;
+            if (s.mrNumber && s.mrNumber.toLowerCase().includes(raw)) return true;
+            if (qDigits.length >= 3 && s.mrNumber && digitsOnly(s.mrNumber).includes(qDigits)) return true;
             if (s.patientName.toLowerCase().includes(raw)) return true;
             if (toTitleCaseName(s.patientName).toLowerCase().includes(raw)) return true;
             if (s.surgeonName.toLowerCase().includes(raw)) return true;
@@ -141,6 +150,7 @@ export function PatientLookupModal({
           patientName: toTitleCaseName(s.patientName),
           patientPhone: s.patientPhone,
           patientPhoneCountry: s.patientPhoneCountry,
+          mrNumber: allTime.find((c) => c.mrNumber)?.mrNumber || s.mrNumber || '',
           referredBy: s.referredBy,
           cases: [],
           allTimeSessions: allTime,
@@ -205,7 +215,7 @@ export function PatientLookupModal({
                 autoFocus
                 value={query}
                 onChange={(e) => onQueryChange(e.target.value)}
-                placeholder="Phone ID (+92300...), Name (Ahmed Raza), or Case ID"
+                placeholder="Phone ID, MR (11938-2026), Name, or Case ID"
                 className="w-full pl-10 pr-3 py-2 text-sm bg-[#F4F8FE] border border-[#DCE7F6] rounded-full text-[#10244D] placeholder:text-[#7D92B5] focus:outline-none focus:border-[#0B358A]"
               />
             </div>
@@ -307,6 +317,14 @@ export function PatientLookupModal({
                         <span className="font-mono tabular-nums font-semibold text-[#0B358A]">
                           ID: {formatPhonePretty(group.patientPhone, group.patientPhoneCountry)}
                         </span>
+                        {group.mrNumber && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="px-2 py-0.5 rounded-full bg-[#E3EEFB] font-mono tabular-nums font-bold text-[#0B358A] text-[11px]">
+                              MR: {group.mrNumber}
+                            </span>
+                          </>
+                        )}
                         {group.referredBy && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -356,6 +374,7 @@ export function PatientLookupModal({
                             phone: group.patientPhone,
                             country: group.patientPhoneCountry,
                             referredBy: group.referredBy,
+                            mrNumber: group.mrNumber,
                           })
                         }
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#0B358A] hover:bg-[#08286B] rounded-full transition-colors whitespace-nowrap shrink-0"
@@ -426,7 +445,7 @@ export function PatientLookupModal({
                                 |
                               </span>
                               <span className="font-mono text-[11px] text-[#5F769C]">
-                                {getDisplayCaseId(s)}
+                                {s.mrNumber ? `MR ${s.mrNumber}` : getDisplayCaseId(s)}
                               </span>
                             </div>
                             <span
