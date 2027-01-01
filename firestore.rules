@@ -418,7 +418,7 @@ service cloud.firestore {
     // Collection: /publicSlots/{slotId} (Non-PII schedule slots visible to passwordless visitors)
     match /publicSlots/{slotId} {
       allow get: if isValidId(slotId);
-      allow list: if resource.data.surgeryDate is string;
+      allow list: if request.query.limit != null && request.query.limit <= 1000;
       allow create: if hasVerifiedEmail()
         && isValidId(slotId)
         && isValidPublicSlot(incoming())

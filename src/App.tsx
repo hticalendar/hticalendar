@@ -18,6 +18,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   getDocsFromServer,
   limit,
   onSnapshot,
@@ -30,6 +31,7 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeft,
+  BarChart3,
   Calendar,
   ChevronLeft,
   ChevronRight,
@@ -87,6 +89,7 @@ import { BrandLogo } from './components/LoginScreen';
 import { CalendarViews } from './components/CalendarViews';
 import { SurgeryModal, type SurgeryFormPayload } from './components/SurgeryModal';
 import { SurgeryDetailsModal } from './components/SurgeryDetailsModal';
+import { DoctorStatsModal } from './components/DoctorStatsModal';
 import { PatientLookupModal } from './components/PatientLookupModal';
 import { ScheduleLedger } from './components/ScheduleLedger';
 import { SurgeonsView } from './components/SurgeonsView';
@@ -110,120 +113,8 @@ interface PrefillPatient {
   mrNumber?: string;
 }
 
-const DEMO_DAY_DATE = '2026-12-30';
-const DEMO_DISMISSED_KEY = 'hti_demo_dismissed_2026_12_30';
-
-interface DemoCaseSpec {
-  docId: string;
-  caseId: string;
-  patientName: string;
-  patientPhone: string;
-  surgeonName: string;
-  startTime: string;
-  durationMinutes: number;
-  procedureType: Surgery['procedureType'];
-  status: Surgery['status'];
-  graftCount: number;
-  remarks: string;
-}
-
-const DEMO_DAY_SPECS: DemoCaseSpec[] = [
-  {
-    docId: 'demo-2026-12-30-1',
-    caseId: 'HTI-20261230-DM01',
-    patientName: 'Ahmed Raza (Demo)',
-    patientPhone: '+923001110001',
-    surgeonName: 'Dr. M Humayun Mohmand',
-    startTime: '09:00',
-    durationMinutes: 180,
-    procedureType: 'FUE (Head / Scalp)',
-    status: 'Confirmed',
-    graftCount: 2500,
-    remarks: 'Demo preview case — Dr. M Humayun Mohmand (Morning). Edit or delete anytime.',
-  },
-  {
-    docId: 'demo-2026-12-30-2',
-    caseId: 'HTI-20261230-DM02',
-    patientName: 'Bilal Khan (Demo)',
-    patientPhone: '+923001110002',
-    surgeonName: 'Dr. M Humayun Mohmand',
-    startTime: '13:30',
-    durationMinutes: 180,
-    procedureType: 'FUT + FUE',
-    status: 'Scheduled',
-    graftCount: 3200,
-    remarks: 'Demo preview case — Dr. M Humayun Mohmand (Afternoon). Edit or delete anytime.',
-  },
-  {
-    docId: 'demo-2026-12-30-3',
-    caseId: 'HTI-20261230-DM03',
-    patientName: 'Usman Tariq (Demo)',
-    patientPhone: '+923001110003',
-    surgeonName: 'Dr. Shahrukh Mohmand',
-    startTime: '09:30',
-    durationMinutes: 180,
-    procedureType: 'FUE Beard',
-    status: 'Confirmed',
-    graftCount: 1800,
-    remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Morning). Edit or delete anytime.',
-  },
-  {
-    docId: 'demo-2026-12-30-4',
-    caseId: 'HTI-20261230-DM04',
-    patientName: 'Saad Mahmood (Demo)',
-    patientPhone: '+923001110004',
-    surgeonName: 'Dr. Shahrukh Mohmand',
-    startTime: '14:00',
-    durationMinutes: 150,
-    procedureType: 'Scar Revision',
-    status: 'Scheduled',
-    graftCount: 800,
-    remarks: 'Demo preview case — Dr. Shahrukh Mohmand (Afternoon). Edit or delete anytime.',
-  },
-  {
-    docId: 'demo-2026-12-30-5',
-    caseId: 'HTI-20261230-DM05',
-    patientName: 'Faisal Qureshi (Demo)',
-    patientPhone: '+923001110005',
-    surgeonName: 'Dr. Zehra Aslam',
-    startTime: '10:00',
-    durationMinutes: 180,
-    procedureType: 'FUE Head + Chin',
-    status: 'Confirmed',
-    graftCount: 2800,
-    remarks: 'Demo preview case — Dr. Zehra Aslam (Morning). Edit or delete anytime.',
-  },
-  {
-    docId: 'demo-2026-12-30-6',
-    caseId: 'HTI-20261230-DM06',
-    patientName: 'Hamza Siddiqui (Demo)',
-    patientPhone: '+923001110006',
-    surgeonName: 'Dr. Zehra Aslam',
-    startTime: '14:30',
-    durationMinutes: 180,
-    procedureType: 'FUE Mustache',
-    status: 'Rescheduled',
-    graftCount: 600,
-    remarks: 'Demo preview case — Dr. Zehra Aslam (Afternoon). Edit or delete anytime.',
-  },
-];
-
-function isDemoDismissed(): boolean {
-  try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(DEMO_DISMISSED_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
-function setDemoDismissed(value: boolean) {
-  try {
-    if (typeof window === 'undefined') return;
-    if (value) window.localStorage.setItem(DEMO_DISMISSED_KEY, 'true');
-    else window.localStorage.removeItem(DEMO_DISMISSED_KEY);
-  } catch {
-    // Ignore storage errors
-  }
+function isDemoRecord(id: string, referredBy?: string): boolean {
+  return id.startsWith('demo-2026-12-30-') || referredBy === 'Demo Preview';
 }
 
 function fixDoctorSpelling(value: string): string {
@@ -289,9 +180,8 @@ function ClinicApp() {
   const [modalInitialTime, setModalInitialTime] = useState<string | undefined>('09:00');
   const [prefillPatient, setPrefillPatient] = useState<PrefillPatient | null>(null);
   const [savingSurgery, setSavingSurgery] = useState(false);
-  const [addingSample, setAddingSample] = useState(false);
-  const demoSeedAttemptedRef = useRef(false);
-  const [demoDismissedState, setDemoDismissedState] = useState<boolean>(() => isDemoDismissed());
+  const demoCleanupAttemptedRef = useRef(false);
+  const publicSlotsSyncAttemptedRef = useRef(false);
   const [legendColorPickerId, setLegendColorPickerId] = useState<string | null>(null);
   const [doctorColorOverrides, setDoctorColorOverrides] = useState<Record<string, SurgeonColorKey>>(() => {
     try {
@@ -306,6 +196,8 @@ function ClinicApp() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [detailsSurgery, setDetailsSurgery] = useState<Surgery | null>(null);
+  const [doctorStatsOpen, setDoctorStatsOpen] = useState(false);
+  const [statsInitialDoctor, setStatsInitialDoctor] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
@@ -618,12 +510,70 @@ function ClinicApp() {
     runMigration();
   }, [authReady, user, isAdmin, userEmail, dataLoading, surgeons, surgeries, showToast]);
 
+  // Automatically mirror any missing or outdated real surgeries into non-PII publicSlots once per Admin session
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin || dataLoading) return;
+    if (publicSlotsSyncAttemptedRef.current) return;
+    const realSurgeries = surgeries.filter((s) => !isDemoRecord(s.id, s.referredBy));
+    if (realSurgeries.length === 0) return;
+
+    publicSlotsSyncAttemptedRef.current = true;
+    const autoSyncPublicSlots = async () => {
+      try {
+        const snap = await getDocs(query(collection(db, 'publicSlots'), limit(1000)));
+        const existingMap = new Map<string, PublicSlot>();
+        for (const d of snap.docs) {
+          existingMap.set(d.id, { ...(d.data() as Omit<PublicSlot, 'id'>), id: d.id });
+        }
+
+        const toSync = realSurgeries.filter((s) => {
+          const cur = existingMap.get(s.id);
+          if (!cur) return true;
+          const curSplit = JSON.stringify(cur.doctorProcedures || []);
+          const nextSplit = JSON.stringify(s.doctorProcedures || []);
+          return (
+            cur.surgeryDate !== s.surgeryDate ||
+            cur.startTime !== s.startTime ||
+            cur.durationMinutes !== s.durationMinutes ||
+            cur.surgeonName !== fixDoctorSpelling(s.surgeonName) ||
+            cur.procedureType !== s.procedureType ||
+            cur.status !== s.status ||
+            (cur.cardColor || '') !== (s.cardColor || '') ||
+            curSplit !== nextSplit
+          );
+        });
+
+        if (toSync.length === 0) return;
+        const batch = writeBatch(db);
+        for (const s of toSync.slice(0, 400)) {
+          batch.set(doc(db, 'publicSlots', s.id), {
+            surgeryDate: s.surgeryDate,
+            startTime: s.startTime,
+            durationMinutes: s.durationMinutes,
+            surgeonName: fixDoctorSpelling(s.surgeonName),
+            procedureType: s.procedureType,
+            doctorProcedures: s.doctorProcedures || [],
+            status: s.status,
+            cardColor: s.cardColor || '',
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+        showToast(`Synced ${Math.min(toSync.length, 400)} surgeries for public view`);
+      } catch (error) {
+        publicSlotsSyncAttemptedRef.current = false;
+        handleFirestoreError(error, OperationType.WRITE, 'publicSlots');
+      }
+    };
+    void autoSyncPublicSlots();
+  }, [authReady, user, isAdmin, dataLoading, surgeries, showToast]);
+
   // One-time sync helper for Admin: ensure existing surgeries have publicSlots projections
   const handleSyncPublicSlots = useCallback(async () => {
     if (!isAdmin || surgeries.length === 0) return;
     try {
       const batch = writeBatch(db);
-      for (const s of surgeries.slice(0, 400)) {
+      for (const s of surgeries.filter((x) => !isDemoRecord(x.id, x.referredBy)).slice(0, 400)) {
         batch.set(doc(db, 'publicSlots', s.id), {
           surgeryDate: s.surgeryDate,
           startTime: s.startTime,
@@ -686,23 +636,11 @@ function ClinicApp() {
   }, [refreshing, isAuthorized, user, showToast]);
 
   const calendarEntries = useMemo(() => {
-    if (isAuthorized) return surgeries;
-    const mappedSlots = publicSlots.map(slotToCalendarEntry);
-    const hasTodaySlots = mappedSlots.some((s) => s.surgeryDate === DEMO_DAY_DATE);
-    if (hasTodaySlots || demoDismissedState) return mappedSlots;
-    const previewSlots: Surgery[] = DEMO_DAY_SPECS.map((spec) =>
-      slotToCalendarEntry({
-        id: spec.docId,
-        surgeryDate: DEMO_DAY_DATE,
-        startTime: spec.startTime,
-        durationMinutes: spec.durationMinutes,
-        surgeonName: spec.surgeonName,
-        procedureType: spec.procedureType,
-        status: spec.status,
-      })
-    );
-    return [...mappedSlots, ...previewSlots];
-  }, [isAuthorized, surgeries, publicSlots, demoDismissedState]);
+    if (isAuthorized) return surgeries.filter((s) => !isDemoRecord(s.id, s.referredBy));
+    return publicSlots
+      .filter((slot) => !isDemoRecord(slot.id))
+      .map(slotToCalendarEntry);
+  }, [isAuthorized, surgeries, publicSlots]);
 
   const handleCopyWebsiteLink = useCallback(async () => {
     const rawOrigin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -1001,136 +939,30 @@ function ClinicApp() {
     }
   };
 
-  const demoCases = useMemo(
-    () => surgeries.filter((s) => s.referredBy === 'Demo Preview'),
-    [surgeries]
-  );
+  // Automatically remove any leftover dummy demo cases from Firestore once an Admin signs in
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin || dataLoading) return;
+    if (demoCleanupAttemptedRef.current) return;
+    const leftoverDemo = surgeries.filter((s) => isDemoRecord(s.id, s.referredBy));
+    if (leftoverDemo.length === 0) return;
 
-  const seedDemoCases = useCallback(
-    async (opts?: { jumpToDate?: boolean; silentIfExists?: boolean }) => {
-      if (!user || !userEmail || !canEdit || addingSample) return;
-      const existingIds = new Set(surgeries.map((s) => s.id));
-      const existingKeys = new Set(
-        surgeries
-          .filter((s) => s.surgeryDate === DEMO_DAY_DATE && s.referredBy === 'Demo Preview')
-          .map((s) => `${s.surgeonName}|${s.startTime}`)
-      );
-
-      const toInsert = DEMO_DAY_SPECS.filter(
-        (item) =>
-          !existingIds.has(item.docId) && !existingKeys.has(`${item.surgeonName}|${item.startTime}`)
-      );
-
-      if (toInsert.length === 0) {
-        if (!opts?.silentIfExists) {
-          setCurrentDate(new Date(`${DEMO_DAY_DATE}T12:00:00`));
-          setCalendarMode('day');
-          showToast('All 6 demo appointments are already loaded on Dec 30');
-        }
-        return;
-      }
-
-      setAddingSample(true);
+    demoCleanupAttemptedRef.current = true;
+    const removeLeftoverDemo = async () => {
       try {
         const batch = writeBatch(db);
-        for (const spec of toInsert) {
-          batch.set(doc(db, 'surgeries', spec.docId), {
-            caseId: spec.caseId,
-            surgeryDate: DEMO_DAY_DATE,
-            startTime: spec.startTime,
-            durationMinutes: spec.durationMinutes,
-            patientName: spec.patientName,
-            patientPhone: spec.patientPhone,
-            patientPhoneCountry: 'PK',
-            referredBy: 'Demo Preview',
-            surgeonName: spec.surgeonName,
-            assistantName: '',
-            procedureType: spec.procedureType,
-            procedureOther: '',
-            status: spec.status,
-            graftCount: spec.graftCount,
-            ratePerGraft: 0,
-            totalCharges: 0,
-            advancePayment: 0,
-            remainingBalance: 0,
-            remarks: spec.remarks,
-            createdByUid: user.uid,
-            createdByEmail: userEmail,
-            updatedByEmail: userEmail,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-
-          batch.set(doc(db, 'publicSlots', spec.docId), {
-            surgeryDate: DEMO_DAY_DATE,
-            startTime: spec.startTime,
-            durationMinutes: spec.durationMinutes,
-            surgeonName: spec.surgeonName,
-            procedureType: spec.procedureType,
-            status: spec.status,
-            updatedAt: serverTimestamp(),
-          });
+        for (const c of leftoverDemo.slice(0, 200)) {
+          batch.delete(doc(db, 'surgeries', c.id));
+          batch.delete(doc(db, 'publicSlots', c.id));
         }
-
         await batch.commit();
-        setDemoDismissed(false);
-        setDemoDismissedState(false);
-        if (opts?.jumpToDate) {
-          setCurrentDate(new Date(`${DEMO_DAY_DATE}T12:00:00`));
-          setCalendarMode('day');
-        }
-        if (!opts?.silentIfExists) {
-          showToast(`Added ${toInsert.length} demo appointments on Dec 30 (2 per doctor)`);
-        }
+        showToast(`Removed ${leftoverDemo.length} dummy demo surgeries`);
       } catch (error) {
-        handleFirestoreError(error, OperationType.CREATE, 'surgeries');
-      } finally {
-        setAddingSample(false);
+        demoCleanupAttemptedRef.current = false;
+        handleFirestoreError(error, OperationType.DELETE, 'surgeries');
       }
-    },
-    [user, userEmail, canEdit, addingSample, surgeries, showToast]
-  );
-
-  const handleLoadDemoDay = useCallback(async () => {
-    setDemoDismissed(false);
-    setDemoDismissedState(false);
-    await seedDemoCases({ jumpToDate: true, silentIfExists: false });
-  }, [seedDemoCases]);
-
-  // Automatically load the 6 Dec 30 demo appointments once for authorized editors/admins if missing and not removed
-  useEffect(() => {
-    if (!authReady || !user || !canEdit || dataLoading) return;
-    if (demoSeedAttemptedRef.current || demoDismissedState) return;
-    const dec30Count = surgeries.filter((s) => s.surgeryDate === DEMO_DAY_DATE).length;
-    if (dec30Count >= 6) {
-      demoSeedAttemptedRef.current = true;
-      return;
-    }
-    if (dec30Count === 0) {
-      demoSeedAttemptedRef.current = true;
-      void seedDemoCases({ jumpToDate: false, silentIfExists: true });
-    }
-  }, [authReady, user, canEdit, dataLoading, demoDismissedState, surgeries, seedDemoCases]);
-
-  const handleClearDemoCases = useCallback(async () => {
-    if (!isAdmin || demoCases.length === 0 || addingSample) return;
-    setAddingSample(true);
-    try {
-      const batch = writeBatch(db);
-      for (const c of demoCases) {
-        batch.delete(doc(db, 'surgeries', c.id));
-        batch.delete(doc(db, 'publicSlots', c.id));
-      }
-      await batch.commit();
-      setDemoDismissed(true);
-      setDemoDismissedState(true);
-      showToast(`Removed ${demoCases.length} demo appointments`);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.DELETE, 'surgeries');
-    } finally {
-      setAddingSample(false);
-    }
-  }, [isAdmin, demoCases, addingSample, showToast]);
+    };
+    void removeLeftoverDemo();
+  }, [authReady, user, isAdmin, dataLoading, surgeries, showToast]);
 
   const handleAddSurgeon = async (payload: {
     name: string;
@@ -1536,32 +1368,6 @@ function ClinicApp() {
                       <Link2 className="w-3.5 h-3.5 text-[#525E76]" />
                       <span>Copy Website Link</span>
                     </button>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        disabled={addingSample}
-                        onClick={async () => {
-                          setMenuOpen(false);
-                          await handleLoadDemoDay();
-                        }}
-                        className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#232C8A] font-medium disabled:opacity-50"
-                      >
-                        Load 6 Demo Cases (Dec 30)
-                      </button>
-                    )}
-                    {isAdmin && demoCases.length > 0 && (
-                      <button
-                        type="button"
-                        disabled={addingSample}
-                        onClick={async () => {
-                          setMenuOpen(false);
-                          await handleClearDemoCases();
-                        }}
-                        className="w-full text-left px-3.5 py-2 hover:bg-[#FEF2F2] text-[#D92228] font-medium disabled:opacity-50"
-                      >
-                        Remove Demo Cases ({demoCases.length})
-                      </button>
-                    )}
                     {isAdmin && surgeries.length > 0 && (
                       <button
                         type="button"
@@ -1758,7 +1564,7 @@ function ClinicApp() {
 
             {/* Prominent Total + Per-Doctor Surgery Summary Card (Month / Week / Day) */}
             {effectiveSurgeons.some((s) => s.active) && (
-              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_6px_22px_rgba(11,53,138,0.09)] p-2.5 sm:p-3">
+              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_6px_22px_rgba(11,53,138,0.09)] p-2.5 sm:p-3 space-y-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-stretch gap-2">
                   {/* 1. TOTAL SURGERIES FIRST */}
                   <button
@@ -1866,22 +1672,36 @@ function ClinicApp() {
                             </button>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
-                            }
-                            className={`inline-flex items-center justify-center min-w-[32px] px-2.5 py-1 rounded-full font-mono tabular-nums text-sm font-extrabold shrink-0 transition-colors ${
-                              count > 0
-                                ? isSelected
-                                  ? 'bg-[#0A2F7C] text-white'
-                                  : 'bg-white text-[#0A2F7C] border border-[#BFD6F4]'
-                                : 'bg-white/80 text-[#64748B] border border-[#DCE5F2]'
-                            }`}
-                            title={`${s.name}: ${count} ${count === 1 ? 'surgery' : 'surgeries'} in ${doctorCountsInRange.periodLabel}`}
-                          >
-                            {count}
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
+                              }
+                              className={`inline-flex items-center justify-center min-w-[32px] px-2.5 py-1 rounded-full font-mono tabular-nums text-sm font-extrabold shrink-0 transition-colors ${
+                                count > 0
+                                  ? isSelected
+                                    ? 'bg-[#0A2F7C] text-white'
+                                    : 'bg-white text-[#0A2F7C] border border-[#BFD6F4]'
+                                  : 'bg-white/80 text-[#64748B] border border-[#DCE5F2]'
+                              }`}
+                              title={`${s.name}: ${count} ${count === 1 ? 'surgery' : 'surgeries'} in ${doctorCountsInRange.periodLabel}`}
+                            >
+                              {count}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setStatsInitialDoctor(s.name);
+                                setDoctorStatsOpen(true);
+                              }}
+                              className="w-7 h-7 inline-flex items-center justify-center rounded-full bg-white hover:bg-[#DCEAFB] text-[#0A2F7C] border border-[#BFD6F4] transition-colors shrink-0"
+                              title={`Full Monthly & Yearly Report for ${s.name}`}
+                              aria-label={`View full report for ${s.name}`}
+                            >
+                              <BarChart3 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
 
                         {canEdit && pickerOpen && (
                           <>
@@ -1934,45 +1754,22 @@ function ClinicApp() {
                       );
                     })}
                 </div>
-              </div>
-            )}
-
-            {/* Demo Schedule Bar for Authorized Admin/Editor (Dec 30: 3 doctors x 2 appointments) */}
-            {!dataLoading && canEdit && surgeries.filter((s) => s.surgeryDate === '2026-12-30').length < 6 && (
-              <div className="bg-[#E8ECFA] border border-[#C4CDEC] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-                <span className="text-xs text-[#1E2677]">
-                  Preview all 3 doctors on <strong className="font-semibold">Dec 30</strong> with 2
-                  appointments each (6 total cases — edit or remove anytime).
-                </span>
-                <button
-                  type="button"
-                  disabled={addingSample}
-                  onClick={handleLoadDemoDay}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#232C8A] hover:bg-[#1A226F] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>{addingSample ? 'Adding...' : 'Load 6 Demo Cases (Dec 30)'}</span>
-                </button>
-              </div>
-            )}
-
-            {/* Quick notice for clearing demo cases when previewing */}
-            {!dataLoading && isAdmin && demoCases.length > 0 && (
-              <div className="bg-white border border-[#D2D9EC] rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#525E76]">
-                <span>
-                  Showing <strong className="text-[#1E2677]">{demoCases.length} demo preview</strong>{' '}
-                  appointments on Dec 30. Switch between <strong className="text-[#1E2677]">Day</strong>,{' '}
-                  <strong className="text-[#1E2677]">Week</strong>, and{' '}
-                  <strong className="text-[#1E2677]">Month</strong> views to inspect the layout.
-                </span>
-                <button
-                  type="button"
-                  disabled={addingSample}
-                  onClick={handleClearDemoCases}
-                  className="font-semibold text-[#D92228] hover:underline whitespace-nowrap disabled:opacity-50"
-                >
-                  Remove Demo Cases
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#E6EFFA]">
+                  <span className="text-[11px] font-medium text-[#3C5682]">
+                    Tap a doctor to filter · Tap chart icon for full history
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatsInitialDoctor(calendarSurgeonFilter);
+                      setDoctorStatsOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#0A2F7C] bg-[#DCEAFB] hover:bg-[#CBE0FA] border border-[#BFD6F4] rounded-full transition-colors whitespace-nowrap"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    <span>Doctor Report (Month / Year)</span>
+                  </button>
+                </div>
               </div>
             )}
 
@@ -2125,6 +1922,23 @@ function ClinicApp() {
         onClose={() => setDetailsSurgery(null)}
         onEdit={(surgery) => handleEditSurgeryDirect(surgery)}
         onSignIn={handleSignIn}
+      />
+
+      {/* Doctor Monthly, Yearly & All-Time Surgery Report */}
+      <DoctorStatsModal
+        open={doctorStatsOpen}
+        initialDoctor={statsInitialDoctor}
+        initialDate={currentDate}
+        entries={calendarEntries}
+        surgeons={effectiveSurgeons}
+        visitorMode={isVisitorMode}
+        onClose={() => setDoctorStatsOpen(false)}
+        onOpenSurgery={handleOpenSurgery}
+        onJumpToCalendar={(targetDate, doctorName) => {
+          setCurrentDate(targetDate);
+          setCalendarMode('month');
+          setCalendarSurgeonFilter(doctorName);
+        }}
       />
 
       <LoginModal
