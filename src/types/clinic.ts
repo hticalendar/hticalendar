@@ -167,6 +167,11 @@ export interface Surgeon {
   updatedAt?: Timestamp | null;
 }
 
+export interface DoctorProcedureItem {
+  surgeonName: string;
+  procedure: string;
+}
+
 export interface Surgery {
   id: string;
   caseId?: string; // Readable Case ID e.g. HTI-2612-A4F2
@@ -182,6 +187,7 @@ export interface Surgery {
   durationMinutes: number;
   procedureType: ProcedureType;
   procedureOther: string;
+  doctorProcedures?: DoctorProcedureItem[]; // Multi-doctor procedure split (e.g. FUT by Dr. A, Chin by Dr. B)
   status: SurgeryStatus;
   cardColor?: SurgeonColorKey | '';
   graftCount: number;
@@ -204,6 +210,7 @@ export interface PublicSlot {
   durationMinutes: number;
   surgeonName: string;
   procedureType: ProcedureType;
+  doctorProcedures?: DoctorProcedureItem[];
   status: SurgeryStatus;
   cardColor?: SurgeonColorKey | '';
   updatedAt?: Timestamp | null;

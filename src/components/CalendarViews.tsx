@@ -39,11 +39,13 @@ interface CalendarViewsProps {
   onSelectDate: (date: Date) => void;
   onSwitchToDay: (date: Date) => void;
   onOpenSurgery: (surgery: Surgery) => void;
+  onEditSurgery: (surgery: Surgery) => void;
   onCreateAt: (dateStr: string, startTime?: string) => void;
   onQuickReschedule: (surgery: Surgery, newDateStr: string) => void;
 }
 
 const WEEKDAY_HEADERS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const HOUR_HEIGHT = 64;
 
 function getSurgeonPalette(surgeonName: string, surgeons: Surgeon[]) {
@@ -58,6 +60,24 @@ function getAppointmentPalette(surgery: Surgery, surgeons: Surgeon[]) {
   return getSurgeonPalette(surgery.surgeonName, surgeons);
 }
 
+function compactDoctorName(name: string): string {
+  const cleaned = name.replace(/^Dr\.?\s+/i, '').trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'Doctor';
+  if (parts[0].length <= 2 && parts.length >= 2) return parts[1];
+  return parts[0];
+}
+
+function formatSplitSummary(surgery: Surgery): string {
+  const list = (surgery.doctorProcedures || []).filter(
+    (dp) => dp.surgeonName.trim() && dp.procedure.trim()
+  );
+  if (list.length === 0) return '';
+  return list
+    .map((dp) => `${compactDoctorName(dp.surgeonName)}: ${dp.procedure.replace(/\s*\(.*?\)/g, '')}`)
+    .join(' · ');
+}
+
 export function CalendarViews({
   mode,
   currentDate,
@@ -70,6 +90,7 @@ export function CalendarViews({
   onSelectDate,
   onSwitchToDay,
   onOpenSurgery,
+  onEditSurgery,
   onCreateAt,
   onQuickReschedule,
 }: CalendarViewsProps) {
@@ -119,6 +140,7 @@ export function CalendarViews({
     setDragOverDate(null);
   };
 
+  // ==================== MONTH VIEW ====================
   if (mode === 'month') {
     const monthStart = startOfMonth(currentDate);
     const monthEnd = endOfMonth(currentDate);
@@ -130,16 +152,20 @@ export function CalendarViews({
       days.push(d);
     }
 
+    const selectedDateStr = format(currentDate, 'yyyy-MM-dd');
+    const selectedDayCases = surgeriesByDate.get(selectedDateStr) || [];
+
     return (
-      <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.08)]">
-        <div className="overflow-x-auto">
-          <div className="min-w-[680px] sm:min-w-0">
-            <div className="grid grid-cols-7 border-b border-[#DCE7F6] bg-[#EDF4FC]">
-              {WEEKDAY_HEADERS.map((label, idx) => (
+      <div className="space-y-3">
+        {/* MOBILE MONTH VIEW: Fits 100% inside one phone screen (NO horizontal sliding!) */}
+        <div className="md:hidden space-y-3">
+          <div className="bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_26px_rgba(11,53,138,0.10)]">
+            <div className="grid grid-cols-7 border-b border-[#D4E3F6] bg-[#E8F1FC]">
+              {WEEKDAY_SHORT.map((label, idx) => (
                 <div
-                  key={label}
-                  className={`px-2 sm:px-3 py-2.5 text-xs font-semibold text-left ${
-                    idx === 0 || idx === 6 ? 'text-[#B4232C]' : 'text-[#0B358A]'
+                  key={`${label}-${idx}`}
+                  className={`py-2 text-center text-[11px] font-extrabold ${
+                    idx === 0 || idx === 6 ? 'text-[#B4232C]' : 'text-[#0A2F7C]'
                   }`}
                 >
                   {label}
@@ -147,159 +173,335 @@ export function CalendarViews({
               ))}
             </div>
 
-            <div className="grid grid-cols-7 divide-x divide-y divide-[#E8F0FA]">
-          {days.map((day) => {
-            const dateStr = format(day, 'yyyy-MM-dd');
-            const dayCases = surgeriesByDate.get(dateStr) || [];
-            const activeCases = dayCases.filter((c) => c.status !== 'Cancelled');
-            const inMonth = isSameMonth(day, currentDate);
-            const today = isToday(day);
-            const isWeekend = day.getDay() === 0 || day.getDay() === 6;
-            const isDropTarget = dragOverDate === dateStr;
-            const hasConflict = activeCases.some((c) => conflictMap.has(c.id));
+            <div className="grid grid-cols-7 divide-x divide-y divide-[#E6EFFA]">
+              {days.map((day) => {
+                const dateStr = format(day, 'yyyy-MM-dd');
+                const dayCases = surgeriesByDate.get(dateStr) || [];
+                const activeCases = dayCases.filter((c) => c.status !== 'Cancelled');
+                const inMonth = isSameMonth(day, currentDate);
+                const today = isToday(day);
+                const selected = isSameDay(day, currentDate);
+                const hasConflict = activeCases.some((c) => conflictMap.has(c.id));
 
-            return (
-              <div
-                key={dateStr}
-                onDragOver={(e) => handleDragOver(e, dateStr)}
-                onDragLeave={() => {
-                  if (dragOverDate === dateStr) setDragOverDate(null);
-                }}
-                onDrop={(e) => handleDrop(e, dateStr)}
-                className={`min-h-[118px] sm:min-h-[136px] p-1.5 sm:p-2 flex flex-col group transition-colors ${
-                  isDropTarget
-                    ? 'bg-[#DDE4FA]'
-                    : today
-                    ? 'bg-[#EEF1FC]'
-                    : !inMonth
-                    ? 'bg-[#F3F5FA]'
-                    : isWeekend
-                    ? 'bg-[#F8F9FD]'
-                    : 'bg-white'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 mb-1.5">
+                return (
+                  <button
+                    key={dateStr}
+                    type="button"
+                    onClick={() => onSelectDate(day)}
+                    className={`min-h-[54px] p-1 flex flex-col items-center justify-start gap-1 transition-colors ${
+                      selected
+                        ? 'bg-[#DCEAFB] ring-2 ring-inset ring-[#0A2F7C]'
+                        : today
+                        ? 'bg-[#EEF5FE]'
+                        : !inMonth
+                        ? 'bg-[#F3F6FB]'
+                        : 'bg-white active:bg-[#E8F1FC]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-mono tabular-nums text-[11px] font-bold ${
+                        today
+                          ? 'bg-[#0A2F7C] text-white'
+                          : selected
+                          ? 'text-[#0A2F7C]'
+                          : inMonth
+                          ? 'text-[#0C2046]'
+                          : 'text-[#8FA3C2]'
+                      }`}
+                    >
+                      {format(day, 'd')}
+                    </span>
+
+                    {activeCases.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-center gap-0.5 max-w-full">
+                        {activeCases.slice(0, 3).map((c) => {
+                          const pal = getAppointmentPalette(c, surgeons);
+                          return (
+                            <span
+                              key={c.id}
+                              className={`w-2 h-2 rounded-full ${
+                                conflictMap.has(c.id) ? 'bg-[#DC2626]' : pal.swatch
+                              }`}
+                            />
+                          );
+                        })}
+                        {activeCases.length > 3 && (
+                          <span className="text-[8px] font-mono font-bold text-[#0A2F7C] leading-none">
+                            +{activeCases.length - 3}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {hasConflict && (
+                      <span className="sr-only">Overlap warning</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Selected Day Cases List right below Mobile Month Grid */}
+          <div className="bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_6px_20px_rgba(11,53,138,0.08)]">
+            <div className="px-4 py-3 bg-[#E8F1FC] border-b border-[#D4E3F6] flex items-center justify-between gap-2">
+              <div>
+                <h4 className="font-display text-xs font-extrabold text-[#0A2F7C]">
+                  {format(currentDate, 'EEE, MMM d, yyyy')}
+                </h4>
+                <p className="text-[11px] font-medium text-[#3C5682]">
+                  {selectedDayCases.length}{' '}
+                  {selectedDayCases.length === 1 ? 'surgery' : 'surgeries'} · Tap to view details
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {canEdit && (
                   <button
                     type="button"
-                    onClick={() => onSwitchToDay(day)}
-                    className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full text-xs font-mono tabular-nums font-semibold transition-colors ${
-                      today
-                        ? 'bg-[#0B358A] text-white shadow-xs'
-                        : inMonth
-                        ? 'text-[#10244D] hover:bg-[#E3EEFB]'
-                        : 'text-[#94A8C7] hover:bg-[#EDF4FC]'
-                    }`}
-                    title={`Open day view for ${format(day, 'MMM d, yyyy')}`}
+                    onClick={() => onCreateAt(selectedDateStr)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-white bg-[#0A2F7C] rounded-full"
                   >
-                    {format(day, 'd')}
+                    <Plus className="w-3 h-3" />
+                    <span>Add</span>
                   </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onSwitchToDay(currentDate)}
+                  className="px-2.5 py-1.5 text-[11px] font-bold text-[#0A2F7C] bg-white border border-[#C5D8F2] rounded-full"
+                >
+                  Day View
+                </button>
+              </div>
+            </div>
 
-                  <div className="flex items-center gap-1">
-                    {hasConflict && (
-                      <span
-                        title="Double-booking overlap on this day"
-                        className="text-[#D92228] flex items-center"
-                      >
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                      </span>
-                    )}
-                    {canEdit && (
+            {selectedDayCases.length === 0 ? (
+              <div className="p-5 text-center text-xs font-medium text-[#4C6288]">
+                No surgeries scheduled on this date.
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E8F0FA]">
+                {selectedDayCases.map((s) => {
+                  const palette = getAppointmentPalette(s, surgeons);
+                  const hasConflict = conflictMap.has(s.id);
+                  const splitText = formatSplitSummary(s);
+                  return (
+                    <div
+                      key={s.id}
+                      onClick={() => onOpenSurgery(s)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
+                      }}
+                      className={`px-4 py-3 flex items-start justify-between gap-3 cursor-pointer transition-colors ${
+                        hasConflict ? 'bg-[#FEF2F2]' : 'bg-white active:bg-[#F2F7FE]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2">
+                          <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${palette.swatch}`} />
+                          <span className="font-mono tabular-nums text-[11px] font-bold text-[#0A2F7C]">
+                            {formatTimeRange(s.startTime, s.durationMinutes)}
+                          </span>
+                        </div>
+                        <div className="text-sm font-bold text-[#0C2046] truncate">
+                          {visitorMode ? 'Booked Slot' : s.patientName}
+                        </div>
+                        {!visitorMode && s.mrNumber && (
+                          <div className="text-[11px] font-mono font-bold text-[#0A2F7C]">
+                            MR: {s.mrNumber}
+                          </div>
+                        )}
+                        <div className="text-[11px] font-medium text-[#2F466E] truncate">
+                          {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${s.surgeonName}`}
+                        </div>
+                      </div>
+                      {!visitorMode && canEdit && s.status !== 'Cancelled' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditSurgery(s);
+                          }}
+                          className="p-2 rounded-full bg-[#EEF4FC] text-[#0A2F7C] border border-[#C5D8F2] shrink-0"
+                          aria-label="Edit appointment"
+                          title="Edit appointment"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* DESKTOP MONTH VIEW: Spacious 7-column grid */}
+        <div className="hidden md:block bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.09)]">
+          <div className="grid grid-cols-7 border-b border-[#D4E3F6] bg-[#E8F1FC]">
+            {WEEKDAY_HEADERS.map((label, idx) => (
+              <div
+                key={label}
+                className={`px-3 py-2.5 text-xs font-extrabold text-left ${
+                  idx === 0 || idx === 6 ? 'text-[#B4232C]' : 'text-[#0A2F7C]'
+                }`}
+              >
+                {label}
+              </div>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 divide-x divide-y divide-[#E2ECF8]">
+            {days.map((day) => {
+              const dateStr = format(day, 'yyyy-MM-dd');
+              const dayCases = surgeriesByDate.get(dateStr) || [];
+              const activeCases = dayCases.filter((c) => c.status !== 'Cancelled');
+              const inMonth = isSameMonth(day, currentDate);
+              const today = isToday(day);
+              const isWeekend = day.getDay() === 0 || day.getDay() === 6;
+              const isDropTarget = dragOverDate === dateStr;
+              const hasConflict = activeCases.some((c) => conflictMap.has(c.id));
+
+              return (
+                <div
+                  key={dateStr}
+                  onDragOver={(e) => handleDragOver(e, dateStr)}
+                  onDragLeave={() => {
+                    if (dragOverDate === dateStr) setDragOverDate(null);
+                  }}
+                  onDrop={(e) => handleDrop(e, dateStr)}
+                  className={`min-h-[136px] p-2 flex flex-col group transition-colors ${
+                    isDropTarget
+                      ? 'bg-[#D6E5FA]'
+                      : today
+                      ? 'bg-[#EAF3FD]'
+                      : !inMonth
+                      ? 'bg-[#F3F6FB]'
+                      : isWeekend
+                      ? 'bg-[#F8FAFE]'
+                      : 'bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 mb-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onSwitchToDay(day)}
+                      className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full text-xs font-mono tabular-nums font-bold transition-colors ${
+                        today
+                          ? 'bg-[#0A2F7C] text-white shadow-xs'
+                          : inMonth
+                          ? 'text-[#0C2046] hover:bg-[#DCEAFB]'
+                          : 'text-[#8FA3C2] hover:bg-[#EDF4FC]'
+                      }`}
+                      title={`Open day view for ${format(day, 'MMM d, yyyy')}`}
+                    >
+                      {format(day, 'd')}
+                    </button>
+
+                    <div className="flex items-center gap-1">
+                      {hasConflict && (
+                        <span title="Double-booking overlap on this day" className="text-[#DC2626] flex items-center">
+                          <AlertTriangle className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => onCreateAt(dateStr)}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-full text-[#3C5682] hover:text-[#0A2F7C] hover:bg-[#DCEAFB] transition-opacity"
+                          aria-label={`Add surgery on ${format(day, 'MMM d, yyyy')}`}
+                          title="Schedule surgery"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1 flex-1 min-w-0">
+                    {dayCases.slice(0, 6).map((s) => {
+                      const palette = getAppointmentPalette(s, surgeons);
+                      const hasRowConflict = conflictMap.has(s.id);
+                      const isCancelled = s.status === 'Cancelled';
+                      const compact = dayCases.length > 3;
+                      const splitText = formatSplitSummary(s);
+
+                      return (
+                        <div
+                          key={s.id}
+                          draggable={canEdit && !isCancelled}
+                          onDragStart={(e) => handleDragStart(e, s)}
+                          onDragEnd={handleDragEnd}
+                          onClick={() => onOpenSurgery(s)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
+                          }}
+                          className={`group/chip w-full text-left rounded-lg border leading-tight cursor-pointer transition-colors ${
+                            compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-1 text-[11px]'
+                          } ${
+                            hasRowConflict
+                              ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D] hover:bg-[#FDE4E4]'
+                              : isCancelled
+                              ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
+                              : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.96]`
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 min-w-0">
+                            <span className="font-mono tabular-nums font-bold shrink-0">
+                              {formatTime12h(s.startTime).replace(':00 ', '').replace(' AM', 'a').replace(' PM', 'p')}
+                            </span>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              {hasRowConflict && <AlertTriangle className="w-2.5 h-2.5 text-[#DC2626]" />}
+                              {!visitorMode && canEdit && !isCancelled && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEditSurgery(s);
+                                  }}
+                                  className="opacity-0 group-hover/chip:opacity-100 p-0.5 rounded bg-white/80 hover:bg-white transition-opacity"
+                                  aria-label="Edit appointment"
+                                  title="Edit appointment"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <div className="font-bold truncate">
+                            {visitorMode ? 'Booked Slot' : s.patientName}
+                          </div>
+                          {!compact && !visitorMode && s.mrNumber && (
+                            <div className="text-[9.5px] font-mono tabular-nums font-bold opacity-90 truncate">
+                              MR: {s.mrNumber}
+                            </div>
+                          )}
+                          {!compact && (
+                            <div className="text-[10px] font-medium opacity-85 truncate">
+                              {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${compactDoctorName(s.surgeonName)}`}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {dayCases.length > 6 && (
                       <button
                         type="button"
-                        onClick={() => onCreateAt(dateStr)}
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-[#586276] hover:text-[#232C8A] hover:bg-[#EEF0FA] transition-opacity"
-                        aria-label={`Add surgery on ${format(day, 'MMM d, yyyy')}`}
-                        title="Schedule surgery"
+                        onClick={() => onSwitchToDay(day)}
+                        className="w-full text-left px-1.5 py-0.5 text-[11px] font-bold text-[#0A2F7C] hover:underline"
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        +{dayCases.length - 6} more
                       </button>
                     )}
                   </div>
                 </div>
-
-                <div className="space-y-1 flex-1 min-w-0">
-                  {dayCases.slice(0, 6).map((s) => {
-                    const palette = getAppointmentPalette(s, surgeons);
-                    const hasRowConflict = conflictMap.has(s.id);
-                    const isCancelled = s.status === 'Cancelled';
-                    const compact = dayCases.length > 3;
-
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        draggable={canEdit && !isCancelled}
-                        onDragStart={(e) => handleDragStart(e, s)}
-                        onDragEnd={handleDragEnd}
-                        onClick={() => onOpenSurgery(s)}
-                        className={`w-full text-left rounded border leading-tight transition-colors ${
-                          compact ? 'px-1.5 py-0.5 text-[10px]' : 'px-1.5 py-1 text-[11px]'
-                        } ${
-                          hasRowConflict
-                            ? 'bg-[#FEF2F2] border-[#F0B8BA] text-[#7F1D1D] hover:bg-[#FDE4E4]'
-                            : isCancelled
-                            ? 'bg-[#F6F7F9] border-[#E2E6EC] text-[#7B8599] line-through hover:bg-[#EDF0F4]'
-                            : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.97]`
-                        }`}
-                      >
-                        {compact ? (
-                          <div className="flex items-center gap-1 min-w-0">
-                            <span
-                              className={`w-1.5 h-1.5 rounded-[2px] shrink-0 ${
-                                hasRowConflict ? 'bg-[#D92228]' : palette.swatch
-                              }`}
-                            />
-                            <span className="font-mono tabular-nums font-medium shrink-0">
-                              {formatTime12h(s.startTime).replace(':00 ', '').replace(' AM', 'a').replace(' PM', 'p')}
-                            </span>
-                            <span className="font-medium truncate">
-                              {visitorMode ? s.surgeonName.replace(/^Dr\.\s*/i, '') : s.patientName}
-                            </span>
-                            {hasRowConflict && (
-                              <AlertTriangle className="w-2.5 h-2.5 text-[#D92228] shrink-0 ml-auto" />
-                            )}
-                          </div>
-                        ) : (
-                          <>
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-mono tabular-nums font-medium shrink-0">
-                                {formatTime12h(s.startTime).replace(' AM', 'a').replace(' PM', 'p')}
-                              </span>
-                              {hasRowConflict && (
-                                <AlertTriangle className="w-3 h-3 text-[#D92228] shrink-0" />
-                              )}
-                            </div>
-                            <div className="font-medium truncate">
-                              {visitorMode ? 'Booked Slot' : s.patientName}
-                            </div>
-                            {!visitorMode && s.mrNumber && (
-                              <div className="text-[9.5px] font-mono tabular-nums font-semibold opacity-85 truncate">
-                                MR: {s.mrNumber}
-                              </div>
-                            )}
-                            <div className="hidden sm:block text-[10px] opacity-80 truncate">
-                              {formatProcedureShort(s.procedureType, s.procedureOther)} · {s.surgeonName}
-                            </div>
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
-
-                  {dayCases.length > 6 && (
-                    <button
-                      type="button"
-                      onClick={() => onSwitchToDay(day)}
-                      className="w-full text-left px-1.5 py-0.5 text-[11px] font-medium text-[#232C8A] hover:underline"
-                    >
-                      +{dayCases.length - 6} more
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-            </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -313,201 +515,324 @@ export function CalendarViews({
   const gridHeight = hours.length * HOUR_HEIGHT;
   const startMinutesOfGrid = openHour * 60;
 
+  // ==================== WEEK VIEW ====================
   if (mode === 'week') {
     const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 });
     const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
     return (
-      <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.08)]">
-        <div className="overflow-x-auto">
-          <div className="min-w-[820px]">
-            {/* Sticky day header */}
-            <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-[#DCE7F6] bg-[#EDF4FC]">
-              <div className="p-2 text-[11px] font-mono text-[#4C6288] flex items-end justify-center">
-                Time
-              </div>
-              {weekDays.map((day) => {
-                const dateStr = format(day, 'yyyy-MM-dd');
-                const count = (surgeriesByDate.get(dateStr) || []).filter(
-                  (c) => c.status !== 'Cancelled'
-                ).length;
-                const today = isToday(day);
-                const selected = isSameDay(day, currentDate);
-                return (
+      <>
+        {/* MOBILE WEEK VIEW: All 7 days stacked cleanly inside one screen (NO horizontal sliding!) */}
+        <div className="md:hidden bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_26px_rgba(11,53,138,0.10)] divide-y divide-[#DCE7F6]">
+          {weekDays.map((day) => {
+            const dateStr = format(day, 'yyyy-MM-dd');
+            const dayCases = surgeriesByDate.get(dateStr) || [];
+            const today = isToday(day);
+            const isSelected = isSameDay(day, currentDate);
+
+            return (
+              <div
+                key={dateStr}
+                className={today ? 'bg-[#EEF5FE]/70' : isSelected ? 'bg-[#F5F9FF]' : 'bg-white'}
+              >
+                <div className="px-3.5 py-2 flex items-center justify-between gap-2 border-b border-[#EEF4FC]">
                   <button
-                    key={dateStr}
                     type="button"
                     onClick={() => onSwitchToDay(day)}
-                    className={`px-2 py-2.5 text-left border-l border-[#D5DCEF] hover:bg-[#DCE3F6] transition-colors ${
-                      today ? 'bg-[#EEF1FC]' : selected ? 'bg-[#DFE5F7]' : ''
-                    }`}
+                    className="inline-flex items-center gap-2"
                   >
-                    <div className="text-[11px] font-medium text-[#1E2677]">{format(day, 'EEE')}</div>
-                    <div className="flex items-center justify-between gap-1 mt-0.5">
-                      <span
-                        className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full font-mono tabular-nums text-xs font-semibold ${
-                          today ? 'bg-[#0B358A] text-white' : 'text-[#10244D]'
-                        }`}
-                      >
-                        {format(day, 'd')}
-                      </span>
-                      {count > 0 && (
-                        <span className="text-[11px] font-mono tabular-nums font-medium text-[#232C8A]">
-                          {count} {count === 1 ? 'case' : 'cases'}
-                        </span>
-                      )}
-                    </div>
+                    <span
+                      className={`inline-flex items-center justify-center w-7 h-7 rounded-full font-mono tabular-nums text-xs font-extrabold ${
+                        today ? 'bg-[#0A2F7C] text-white' : 'bg-[#E8F1FC] text-[#0A2F7C]'
+                      }`}
+                    >
+                      {format(day, 'd')}
+                    </span>
+                    <span className="text-xs font-extrabold text-[#0C2046]">
+                      {format(day, 'EEEE, MMM d')}
+                    </span>
                   </button>
-                );
-              })}
-            </div>
-
-            {/* Grid body */}
-            <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))]">
-              <div className="relative bg-[#F4F6FC]" style={{ height: gridHeight }}>
-                {hours.map((hour, idx) => (
-                  <div
-                    key={hour}
-                    className="absolute left-0 right-0 pr-2 text-right font-mono tabular-nums text-[11px] text-[#7B8599]"
-                    style={{ top: idx * HOUR_HEIGHT + 4 }}
-                  >
-                    {formatTime12h(`${String(hour).padStart(2, '0')}:00`).replace(':00 ', ' ')}
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-mono font-bold text-[#3C5682]">
+                      {dayCases.length > 0 ? `${dayCases.length} booked` : 'Open'}
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => onCreateAt(dateStr)}
+                        className="p-1 rounded-full bg-[#E8F1FC] text-[#0A2F7C]"
+                        aria-label={`Add surgery on ${dateStr}`}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
-                ))}
-              </div>
+                </div>
 
-              {weekDays.map((day) => {
-                const dateStr = format(day, 'yyyy-MM-dd');
-                const dayCases = surgeriesByDate.get(dateStr) || [];
-                const positioned = layoutDaySurgeries(dayCases);
-                const isDropTarget = dragOverDate === dateStr;
-
-                return (
-                  <div
-                    key={dateStr}
-                    onDragOver={(e) => handleDragOver(e, dateStr)}
-                    onDragLeave={() => {
-                      if (dragOverDate === dateStr) setDragOverDate(null);
-                    }}
-                    onDrop={(e) => handleDrop(e, dateStr)}
-                    className={`relative border-l border-[#EDF0F4] transition-colors ${
-                      isDropTarget ? 'bg-[#EEF0FA]/50' : 'bg-white'
-                    }`}
-                    style={{ height: gridHeight }}
-                  >
-                    {hours.map((hour, idx) => (
-                      <div
-                        key={hour}
-                        onClick={() => {
-                          if (!canEdit) return;
-                          onSelectDate(day);
-                          onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
-                        }}
-                        className={`absolute left-0 right-0 border-t border-[#F1F3F6] ${
-                          canEdit ? 'hover:bg-[#F6F7F9]/80 cursor-pointer' : ''
-                        }`}
-                        style={{ top: idx * HOUR_HEIGHT, height: HOUR_HEIGHT }}
-                      />
-                    ))}
-
-                    {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
-                      const rawTop = ((startMin - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
-                      const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
-                      const top = Math.max(0, Math.min(gridHeight - 28, rawTop));
-                      const height = Math.max(40, Math.min(gridHeight - top, rawHeight));
-                      const widthPct = 100 / totalLanes;
-                      const leftPct = lane * widthPct;
+                {dayCases.length > 0 && (
+                  <div className="px-3 py-2 space-y-1.5">
+                    {dayCases.map((s) => {
                       const palette = getAppointmentPalette(s, surgeons);
                       const hasConflict = conflictMap.has(s.id);
                       const isCancelled = s.status === 'Cancelled';
+                      const splitText = formatSplitSummary(s);
 
                       return (
-                        <button
+                        <div
                           key={s.id}
-                          type="button"
-                          draggable={canEdit && !isCancelled}
-                          onDragStart={(e) => handleDragStart(e, s)}
-                          onDragEnd={handleDragEnd}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenSurgery(s);
+                          onClick={() => onOpenSurgery(s)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
                           }}
-                          className={`absolute text-left rounded-md border p-1.5 overflow-hidden transition-colors z-10 ${
+                          className={`rounded-xl border px-3 py-2 flex items-start justify-between gap-2 cursor-pointer ${
                             hasConflict
-                              ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D] hover:bg-[#FDE4E4]'
+                              ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D]'
                               : isCancelled
-                              ? 'bg-[#F6F7F9] border-[#E2E6EC] text-[#7B8599] line-through opacity-75'
-                              : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.97]`
+                              ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
+                              : `${palette.bg} ${palette.border} ${palette.text}`
                           }`}
-                          style={{
-                            top: top + 1,
-                            height: height - 2,
-                            left: `calc(${leftPct}% + 2px)`,
-                            width: `calc(${widthPct}% - 4px)`,
-                          }}
                         >
-                          <div className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums font-medium">
-                            <span className="truncate">{formatTime12h(s.startTime)}</span>
-                            {hasConflict && <AlertTriangle className="w-3 h-3 text-[#D92228] shrink-0" />}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-mono tabular-nums font-bold">
+                              <span>{formatTimeRange(s.startTime, s.durationMinutes)}</span>
+                              {!visitorMode && s.mrNumber && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-white/75 text-[#0A2F7C]">
+                                  MR {s.mrNumber}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs font-extrabold truncate mt-0.5">
+                              {visitorMode ? 'Booked Slot' : s.patientName}
+                            </div>
+                            <div className="text-[11px] font-semibold opacity-90 truncate">
+                              {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${s.surgeonName}`}
+                            </div>
                           </div>
-                          <div className="text-xs font-semibold truncate leading-tight mt-0.5">
-                            {visitorMode ? 'Booked Slot' : s.patientName}
-                          </div>
-                          {!visitorMode && s.mrNumber && height >= 54 && (
-                            <div className="text-[9.5px] font-mono tabular-nums font-semibold opacity-85 truncate leading-tight">
-                              MR: {s.mrNumber}
-                            </div>
+                          {!visitorMode && canEdit && !isCancelled && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onEditSurgery(s);
+                              }}
+                              className="p-1.5 rounded-full bg-white/85 text-[#0A2F7C] shrink-0"
+                              aria-label="Edit appointment"
+                              title="Edit appointment"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
                           )}
-                          {height >= 64 && (
-                            <div className="text-[11px] opacity-85 truncate mt-0.5">
-                              {formatProcedureShort(s.procedureType, s.procedureOther)}
-                            </div>
-                          )}
-                          {height >= 86 && (
-                            <div className="text-[10px] opacity-75 truncate mt-0.5">
-                              {visitorMode
-                                ? s.surgeonName
-                                : `${s.surgeonName} · ${s.graftCount.toLocaleString()} grafts`}
-                            </div>
-                          )}
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
-                );
-              })}
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* DESKTOP WEEK VIEW: Full 7-day time grid */}
+        <div className="hidden md:block bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.09)]">
+          <div className="overflow-x-auto">
+            <div className="min-w-[820px]">
+              <div className="grid grid-cols-[68px_repeat(7,minmax(0,1fr))] border-b border-[#D4E3F6] bg-[#E8F1FC]">
+                <div className="p-2 text-[11px] font-mono font-bold text-[#3C5682] flex items-end justify-center">
+                  Time
+                </div>
+                {weekDays.map((day) => {
+                  const dateStr = format(day, 'yyyy-MM-dd');
+                  const count = (surgeriesByDate.get(dateStr) || []).filter(
+                    (c) => c.status !== 'Cancelled'
+                  ).length;
+                  const today = isToday(day);
+                  const selected = isSameDay(day, currentDate);
+                  return (
+                    <button
+                      key={dateStr}
+                      type="button"
+                      onClick={() => onSwitchToDay(day)}
+                      className={`px-2 py-2.5 text-left border-l border-[#D4E3F6] hover:bg-[#D8E7FA] transition-colors ${
+                        today ? 'bg-[#DCEAFB]' : selected ? 'bg-[#E3EEFB]' : ''
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold text-[#0A2F7C]">{format(day, 'EEE')}</div>
+                      <div className="flex items-center justify-between gap-1 mt-0.5">
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full font-mono tabular-nums text-xs font-bold ${
+                            today ? 'bg-[#0A2F7C] text-white' : 'text-[#0C2046]'
+                          }`}
+                        >
+                          {format(day, 'd')}
+                        </span>
+                        {count > 0 && (
+                          <span className="text-[11px] font-mono tabular-nums font-bold text-[#0A2F7C]">
+                            {count} {count === 1 ? 'case' : 'cases'}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-[68px_repeat(7,minmax(0,1fr))]">
+                <div className="relative bg-[#EFF5FC]" style={{ height: gridHeight }}>
+                  {hours.map((hour, idx) => (
+                    <div
+                      key={hour}
+                      className="absolute left-0 right-0 pr-2 text-right font-mono tabular-nums text-[11px] font-bold text-[#142952]"
+                      style={{ top: idx * HOUR_HEIGHT + 4 }}
+                    >
+                      {formatTime12h(`${String(hour).padStart(2, '0')}:00`).replace(':00 ', ' ')}
+                    </div>
+                  ))}
+                </div>
+
+                {weekDays.map((day) => {
+                  const dateStr = format(day, 'yyyy-MM-dd');
+                  const dayCases = surgeriesByDate.get(dateStr) || [];
+                  const positioned = layoutDaySurgeries(dayCases);
+                  const isDropTarget = dragOverDate === dateStr;
+
+                  return (
+                    <div
+                      key={dateStr}
+                      onDragOver={(e) => handleDragOver(e, dateStr)}
+                      onDragLeave={() => {
+                        if (dragOverDate === dateStr) setDragOverDate(null);
+                      }}
+                      onDrop={(e) => handleDrop(e, dateStr)}
+                      className={`relative border-l border-[#E2ECF8] transition-colors ${
+                        isDropTarget ? 'bg-[#DCEAFB]/60' : 'bg-white'
+                      }`}
+                      style={{ height: gridHeight }}
+                    >
+                      {hours.map((hour, idx) => (
+                        <div
+                          key={hour}
+                          onClick={() => {
+                            if (!canEdit) return;
+                            onSelectDate(day);
+                            onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
+                          }}
+                          className={`absolute left-0 right-0 border-t border-[#EBF2FA] ${
+                            idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
+                          } ${canEdit ? 'hover:bg-[#E8F1FC] cursor-pointer' : ''}`}
+                          style={{ top: idx * HOUR_HEIGHT, height: HOUR_HEIGHT }}
+                        />
+                      ))}
+
+                      {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
+                        const rawTop = ((startMin - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
+                        const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
+                        const top = Math.max(0, Math.min(gridHeight - 28, rawTop));
+                        const height = Math.max(44, Math.min(gridHeight - top, rawHeight));
+                        const widthPct = 100 / totalLanes;
+                        const leftPct = lane * widthPct;
+                        const palette = getAppointmentPalette(s, surgeons);
+                        const hasConflict = conflictMap.has(s.id);
+                        const isCancelled = s.status === 'Cancelled';
+                        const splitText = formatSplitSummary(s);
+
+                        return (
+                          <div
+                            key={s.id}
+                            draggable={canEdit && !isCancelled}
+                            onDragStart={(e) => handleDragStart(e, s)}
+                            onDragEnd={handleDragEnd}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenSurgery(s);
+                            }}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
+                            }}
+                            className={`group/wcard absolute text-left rounded-lg border p-1.5 overflow-hidden cursor-pointer transition-colors z-10 ${
+                              hasConflict
+                                ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D]'
+                                : isCancelled
+                                ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
+                                : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.96]`
+                            }`}
+                            style={{
+                              top: top + 1,
+                              height: height - 2,
+                              left: `calc(${leftPct}% + 2px)`,
+                              width: `calc(${widthPct}% - 4px)`,
+                            }}
+                          >
+                            <div className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums font-bold">
+                              <span className="truncate">{formatTime12h(s.startTime)}</span>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                {hasConflict && <AlertTriangle className="w-3 h-3 text-[#DC2626]" />}
+                                {!visitorMode && canEdit && !isCancelled && (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onEditSurgery(s);
+                                    }}
+                                    className="opacity-70 hover:opacity-100 p-0.5 rounded bg-white/80 hover:bg-white"
+                                    aria-label="Edit appointment"
+                                    title="Edit appointment"
+                                  >
+                                    <Pencil className="w-2.5 h-2.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-xs font-bold truncate leading-tight mt-0.5">
+                              {visitorMode ? 'Booked Slot' : s.patientName}
+                            </div>
+                            {!visitorMode && s.mrNumber && height >= 56 && (
+                              <div className="text-[9.5px] font-mono tabular-nums font-bold opacity-90 truncate leading-tight">
+                                MR: {s.mrNumber}
+                              </div>
+                            )}
+                            {height >= 68 && (
+                              <div className="text-[10.5px] font-medium opacity-90 truncate mt-0.5">
+                                {splitText || formatProcedureShort(s.procedureType, s.procedureOther)}
+                              </div>
+                            )}
+                            {height >= 92 && !splitText && (
+                              <div className="text-[10px] opacity-80 truncate mt-0.5">
+                                {visitorMode
+                                  ? s.surgeonName
+                                  : `${s.surgeonName} · ${s.graftCount.toLocaleString()} grafts`}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      </>
     );
   }
 
-  // DAILY VIEW
+  // ==================== DAY VIEW ====================
   const dateStr = format(currentDate, 'yyyy-MM-dd');
   const dayCases = surgeriesByDate.get(dateStr) || [];
   const positioned = layoutDaySurgeries(dayCases);
-  const activeDayCases = dayCases.filter((c) => c.status !== 'Cancelled');
-  const totalDayGrafts = activeDayCases.reduce((sum, c) => sum + c.graftCount, 0);
-  const conflictCount = activeDayCases.filter((c) => conflictMap.has(c.id)).length;
 
-  const shortDoctorName = (name: string): string => {
-    const cleaned = name.replace(/^Dr\.\s*/i, '').trim();
-    const parts = cleaned.split(/\s+/).filter(Boolean);
-    if (parts.length === 0) return name;
-    // Skip single-letter middle/first initials like "M" in "M Humayun Mohmand"
-    const meaningful = parts.find((p) => p.replace(/\./g, '').length > 1) || parts[0];
-    return meaningful;
+  const compactHourLabel = (hour: number) => {
+    const period = hour >= 12 ? 'PM' : 'AM';
+    const h12 = hour % 12 === 0 ? 12 : hour % 12;
+    return `${h12} ${period}`;
   };
 
-  const compactHourLabel = (hour: number): string => {
-    if (hour === 0) return '12 AM';
-    if (hour === 12) return '12 PM';
-    return hour > 12 ? `${hour - 12} PM` : `${hour} AM`;
-  };
-
-  const compactTimeShort = (time24: string): string => {
-    const [hStr, mStr] = time24.split(':');
+  const compactTimeShort = (time: string) => {
+    const [hStr, mStr] = time.split(':');
     const h = Number(hStr);
     const m = Number(mStr);
     const period = h >= 12 ? 'p' : 'a';
@@ -515,7 +840,6 @@ export function CalendarViews({
     return m === 0 ? `${h12}${period}` : `${h12}:${String(m).padStart(2, '0')}${period}`;
   };
 
-  // Build ordered doctor columns for mobile side-by-side timeline
   const doctorColMap = new Map<string, { key: string; name: string; cases: Surgery[] }>();
   for (const s of dayCases) {
     const key = s.surgeonName.trim().toLowerCase() || 'unassigned';
@@ -536,7 +860,7 @@ export function CalendarViews({
     return a.name.localeCompare(b.name);
   });
 
-  const MOBILE_HOUR_HEIGHT = 56;
+  const MOBILE_HOUR_HEIGHT = 58;
   const mobileGridHeight = hours.length * MOBILE_HOUR_HEIGHT;
   const useSingleColumnFallback = mobileDoctorCols.length === 0;
   const mobileColCount = Math.max(1, mobileDoctorCols.length);
@@ -544,69 +868,55 @@ export function CalendarViews({
     mobileColCount > 3 ? { minWidth: `${44 + mobileColCount * 108}px` } : undefined;
 
   return (
-    <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.08)]">
-      <div className="px-4 sm:px-5 py-3.5 border-b border-[#E3ECF8] bg-gradient-to-r from-[#F6FAFF] via-white to-[#F2F7FE] flex flex-wrap items-center justify-between gap-2.5">
+    <div className="bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.09)]">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE7F6] bg-gradient-to-r from-[#F3F8FF] via-white to-[#EDF4FC] flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-full bg-[#0B358A] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(11,53,138,0.25)] shrink-0">
+          <div className="w-10 h-10 rounded-full bg-[#0A2F7C] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(11,53,138,0.28)] shrink-0">
             <Clock className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <h3 className="font-display text-sm sm:text-base font-bold text-[#10244D] leading-tight">
+            <h3 className="font-display text-sm sm:text-base font-extrabold text-[#0C2046] leading-tight">
               Operating Timeline
             </h3>
-            <p className="text-[11px] sm:text-xs text-[#4C6288] truncate">
-              {canEdit ? 'Tap any open hour to book, or tap a slot to edit' : 'Read-only daily time map'}
+            <p className="text-[11px] sm:text-xs font-medium text-[#3C5682] truncate">
+              {canEdit ? 'Tap card for details · Tap pencil icon to edit' : 'Tap any slot for details'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E3EEFB] border border-[#CFE0F5] font-mono tabular-nums text-xs font-semibold text-[#0B358A] whitespace-nowrap">
-            <CalendarDays className="w-3.5 h-3.5 shrink-0" />
-            {visitorMode
-              ? `${activeDayCases.length} booked slot${activeDayCases.length === 1 ? '' : 's'}`
-              : `${activeDayCases.length} case${activeDayCases.length === 1 ? '' : 's'} · ${totalDayGrafts.toLocaleString()} grafts`}
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#DCEAFB] border border-[#BFD6F4] text-xs font-mono tabular-nums font-bold text-[#0A2F7C] shrink-0">
+          <CalendarDays className="w-3.5 h-3.5" />
+          <span>
+            {dayCases.length} booked {dayCases.length === 1 ? 'slot' : 'slots'}
           </span>
-          {conflictCount > 0 && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FEF2F2] border border-[#F5C2C4] text-[11px] font-semibold text-[#D92228] whitespace-nowrap">
-              <AlertTriangle className="w-3.5 h-3.5" />
-              {conflictCount} overlap{conflictCount > 1 ? 's' : ''}
-            </span>
-          )}
         </div>
       </div>
 
-      {/* MOBILE VIEW: All simultaneous doctors (up to 3) side-by-side cleanly on screen */}
+      {/* MOBILE DAY VIEW: 3 Doctors fit cleanly side-by-side in one phone screen */}
       <div className="md:hidden overflow-x-auto">
         <div className="w-full" style={mobileWrapStyle}>
           {!useSingleColumnFallback && (
             <div
-              className="grid border-b border-[#E3ECF8] bg-[#F3F8FE]"
-              style={{ gridTemplateColumns: `46px repeat(${mobileColCount}, minmax(0, 1fr))` }}
+              className="grid border-b border-[#D4E3F6] bg-[#E8F1FC]"
+              style={{ gridTemplateColumns: `44px repeat(${mobileColCount}, minmax(0, 1fr))` }}
             >
-              <div className="px-1 py-2 text-[9px] font-mono font-semibold text-[#4C6288] flex items-center justify-center border-r border-[#E3ECF8]">
-                Time
+              <div className="px-1 py-2 text-[9px] font-mono font-bold text-[#3C5682] flex items-center justify-center">
+                TIME
               </div>
-              {mobileDoctorCols.map((col, idx) => {
-                const matchedSurgeon = surgeons.find(
-                  (sg) => sg.name.trim().toLowerCase() === col.key
-                );
-                const swatch = matchedSurgeon
-                  ? (SURGEON_COLORS[matchedSurgeon.colorKey] || SURGEON_COLORS.indigo).swatch
-                  : SURGEON_COLORS.indigo.swatch;
-                const activeCount = col.cases.filter((c) => c.status !== 'Cancelled').length;
+              {mobileDoctorCols.map((col) => {
+                const pal = getSurgeonPalette(col.name, surgeons);
                 return (
                   <div
                     key={col.key}
-                    className={`px-1 py-2 flex items-center justify-center gap-1 min-w-0 ${
-                      idx > 0 ? 'border-l border-[#E3ECF8]' : ''
-                    }`}
+                    className="px-1 py-2 border-l border-[#D4E3F6] flex flex-col items-center justify-center text-center min-w-0"
                   >
-                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${swatch}`} />
-                    <span className="text-[11px] font-semibold text-[#10244D] truncate">
-                      {shortDoctorName(col.name)}
-                    </span>
-                    <span className="text-[10px] font-mono tabular-nums text-[#4C6288] shrink-0">
-                      ({activeCount})
+                    <div className="inline-flex items-center gap-1 max-w-full">
+                      <span className={`w-2 h-2 rounded-full shrink-0 ${pal.swatch}`} />
+                      <span className="text-[10.5px] font-extrabold text-[#0C2046] truncate">
+                        {compactDoctorName(col.name)}
+                      </span>
+                    </div>
+                    <span className="text-[9.5px] font-mono font-semibold text-[#3C5682]">
+                      {col.cases.length} {col.cases.length === 1 ? 'case' : 'cases'}
                     </span>
                   </div>
                 );
@@ -617,17 +927,18 @@ export function CalendarViews({
           <div
             className="grid"
             style={{
+              gridTemplateColumns: useSingleColumnFallback
+                ? '44px minmax(0, 1fr)'
+                : `44px repeat(${mobileColCount}, minmax(0, 1fr))`,
               height: mobileGridHeight,
-              gridTemplateColumns: `46px repeat(${mobileColCount}, minmax(0, 1fr))`,
             }}
           >
-            {/* Compact single-line mobile hour labels with soft icy-blue gutter */}
-            <div className="relative bg-[#EFF5FC] border-r border-[#E3ECF8]">
+            <div className="relative bg-[#EFF5FC] border-r border-[#DCE7F6]">
               {hours.map((hour, idx) => (
                 <div
                   key={hour}
-                  className="absolute left-0 right-0 pr-1.5 text-right font-mono tabular-nums text-[10px] font-semibold text-[#142952] whitespace-nowrap leading-none"
-                  style={{ top: idx * MOBILE_HOUR_HEIGHT + 10 }}
+                  className="absolute left-0 right-0 pr-1 text-right font-mono tabular-nums text-[10px] font-bold text-[#142952] whitespace-nowrap"
+                  style={{ top: idx * MOBILE_HOUR_HEIGHT + 6 }}
                 >
                   {compactHourLabel(hour)}
                 </div>
@@ -643,14 +954,14 @@ export function CalendarViews({
                       if (!canEdit) return;
                       onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
                     }}
-                    className={`absolute left-0 right-0 border-t border-[#EAF1FA] px-2 ${
+                    className={`absolute left-0 right-0 border-t border-[#E6EFFA] px-2 ${
                       idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
                     } ${canEdit ? 'active:bg-[#E3EEFB] cursor-pointer' : ''}`}
                     style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
                   />
                 ))}
                 <div className="absolute inset-0 flex items-start justify-center pt-16 px-4 pointer-events-none">
-                  <span className="text-xs text-[#6E82A4] text-center">
+                  <span className="text-xs font-medium text-[#4C6288] text-center">
                     No appointments scheduled on this day.
                   </span>
                 </div>
@@ -661,7 +972,7 @@ export function CalendarViews({
                 return (
                   <div
                     key={col.key}
-                    className={`relative bg-white ${colIdx > 0 ? 'border-l border-[#E3ECF8]' : ''}`}
+                    className={`relative bg-white ${colIdx > 0 ? 'border-l border-[#DCE7F6]' : ''}`}
                   >
                     {hours.map((hour, idx) => (
                       <div
@@ -670,7 +981,7 @@ export function CalendarViews({
                           if (!canEdit) return;
                           onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
                         }}
-                        className={`absolute left-0 right-0 border-t border-[#EAF1FA] ${
+                        className={`absolute left-0 right-0 border-t border-[#E6EFFA] ${
                           idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
                         } ${canEdit ? 'active:bg-[#E3EEFB] cursor-pointer' : ''}`}
                         style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
@@ -681,7 +992,7 @@ export function CalendarViews({
                       const rawTop = ((startMin - startMinutesOfGrid) / 60) * MOBILE_HOUR_HEIGHT;
                       const rawHeight = ((endMin - startMin) / 60) * MOBILE_HOUR_HEIGHT;
                       const top = Math.max(0, Math.min(mobileGridHeight - 36, rawTop));
-                      const height = Math.max(44, Math.min(mobileGridHeight - top, rawHeight));
+                      const height = Math.max(48, Math.min(mobileGridHeight - top, rawHeight));
                       const widthPct = 100 / totalLanes;
                       const leftPct = lane * widthPct;
                       const palette = getAppointmentPalette(s, surgeons);
@@ -690,17 +1001,22 @@ export function CalendarViews({
                       const endHour = Math.floor(endMin / 60);
                       const endMinute = endMin % 60;
                       const endTimeStr = `${String(endHour % 24).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
+                      const splitText = formatSplitSummary(s);
 
                       return (
-                        <button
+                        <div
                           key={s.id}
-                          type="button"
                           onClick={() => onOpenSurgery(s)}
-                          className={`absolute text-left rounded-md border px-1.5 py-1 overflow-hidden z-10 flex flex-col active:brightness-95 transition-colors ${
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
+                          }}
+                          className={`absolute text-left rounded-lg border px-1.5 py-1 overflow-hidden z-10 flex flex-col cursor-pointer active:brightness-95 transition-colors ${
                             hasConflict
                               ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D]'
                               : isCancelled
-                              ? 'bg-[#F6F7F9] border-[#E2E6EC] text-[#7B8599] line-through'
+                              ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
                               : `${palette.bg} ${palette.border} ${palette.text}`
                           }`}
                           style={{
@@ -710,35 +1026,46 @@ export function CalendarViews({
                             width: `calc(${widthPct}% - 4px)`,
                           }}
                         >
-                          <div className="flex items-center justify-between gap-0.5 text-[9.5px] font-mono tabular-nums font-semibold leading-tight">
+                          <div className="flex items-center justify-between gap-0.5 text-[9.5px] font-mono tabular-nums font-bold leading-tight">
                             <span className="truncate">
                               {compactTimeShort(s.startTime)}–{compactTimeShort(endTimeStr)}
                             </span>
                             {hasConflict ? (
-                              <AlertTriangle className="w-2.5 h-2.5 text-[#D92228] shrink-0" />
-                            ) : !visitorMode && canEdit ? (
-                              <Pencil className="w-2.5 h-2.5 opacity-70 shrink-0" aria-hidden="true" />
+                              <AlertTriangle className="w-2.5 h-2.5 text-[#DC2626] shrink-0" />
+                            ) : !visitorMode && canEdit && !isCancelled ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEditSurgery(s);
+                                }}
+                                className="p-0.5 rounded bg-white/80 text-[#0A2F7C] shrink-0"
+                                aria-label="Edit appointment"
+                                title="Edit appointment"
+                              >
+                                <Pencil className="w-2.5 h-2.5" />
+                              </button>
                             ) : null}
                           </div>
-                          <div className="text-[11px] font-semibold leading-tight mt-0.5 line-clamp-2 break-words">
+                          <div className="text-[11px] font-bold leading-tight mt-0.5 line-clamp-2 break-words">
                             {visitorMode ? 'Booked Slot' : s.patientName}
                           </div>
                           {!visitorMode && s.mrNumber && (
-                            <div className="text-[9px] font-mono tabular-nums font-bold opacity-90 leading-tight truncate mt-0.5">
+                            <div className="text-[9px] font-mono tabular-nums font-bold opacity-95 leading-tight truncate mt-0.5">
                               MR {s.mrNumber}
                             </div>
                           )}
-                          {height >= 64 && (
-                            <div className="text-[9.5px] opacity-85 leading-tight mt-0.5 line-clamp-2 break-words">
-                              {formatProcedureShort(s.procedureType, s.procedureOther)}
+                          {height >= 68 && (
+                            <div className="text-[9.5px] font-medium opacity-90 leading-tight mt-0.5 line-clamp-2 break-words">
+                              {splitText || formatProcedureShort(s.procedureType, s.procedureOther)}
                             </div>
                           )}
-                          {height >= 96 && !visitorMode && s.graftCount > 0 && (
-                            <div className="text-[9px] font-mono tabular-nums opacity-75 leading-tight mt-auto pt-0.5 truncate">
+                          {height >= 102 && !visitorMode && s.graftCount > 0 && (
+                            <div className="text-[9px] font-mono tabular-nums opacity-80 leading-tight mt-auto pt-0.5 truncate">
                               {s.graftCount.toLocaleString()} grafts
                             </div>
                           )}
-                        </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -749,14 +1076,14 @@ export function CalendarViews({
         </div>
       </div>
 
-      {/* DESKTOP / TABLET VIEW: Spacious full-width operating timeline */}
+      {/* DESKTOP / TABLET DAY VIEW */}
       <div className="hidden md:block">
-        <div className="grid grid-cols-[84px_minmax(0,1fr)]" style={{ height: gridHeight }}>
-          <div className="relative bg-[#EFF5FC] border-r border-[#E3ECF8]">
+        <div className="grid grid-cols-[88px_minmax(0,1fr)]" style={{ height: gridHeight }}>
+          <div className="relative bg-[#EFF5FC] border-r border-[#DCE7F6]">
             {hours.map((hour, idx) => (
               <div
                 key={hour}
-                className="absolute left-0 right-0 pr-3 text-right font-mono tabular-nums text-[12px] font-semibold text-[#142952] whitespace-nowrap"
+                className="absolute left-0 right-0 pr-3 text-right font-mono tabular-nums text-[12px] font-bold text-[#142952] whitespace-nowrap"
                 style={{ top: idx * HOUR_HEIGHT + 10 }}
               >
                 {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
@@ -772,13 +1099,13 @@ export function CalendarViews({
                   if (!canEdit) return;
                   onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
                 }}
-                className={`absolute left-0 right-0 border-t border-[#EAF1FA] px-3 ${
+                className={`absolute left-0 right-0 border-t border-[#E6EFFA] px-3 ${
                   idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
-                } ${canEdit ? 'hover:bg-[#EDF4FC] cursor-pointer group' : ''}`}
+                } ${canEdit ? 'hover:bg-[#EAF3FD] cursor-pointer group' : ''}`}
                 style={{ top: idx * HOUR_HEIGHT, height: HOUR_HEIGHT }}
               >
                 {canEdit && (
-                  <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[#0B358A] font-semibold pt-1.5 inline-block transition-opacity">
+                  <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[#0A2F7C] font-bold pt-1.5 inline-block transition-opacity">
                     + Book {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
                   </span>
                 )}
@@ -789,23 +1116,28 @@ export function CalendarViews({
               const rawTop = ((startMin - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
               const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
               const top = Math.max(0, Math.min(gridHeight - 36, rawTop));
-              const height = Math.max(46, Math.min(gridHeight - top, rawHeight));
+              const height = Math.max(48, Math.min(gridHeight - top, rawHeight));
               const widthPct = 100 / totalLanes;
               const leftPct = lane * widthPct;
               const palette = getAppointmentPalette(s, surgeons);
               const hasConflict = conflictMap.has(s.id);
               const isCancelled = s.status === 'Cancelled';
+              const splitText = formatSplitSummary(s);
 
               return (
-                <button
+                <div
                   key={s.id}
-                  type="button"
                   onClick={() => onOpenSurgery(s)}
-                  className={`group absolute text-left rounded-lg border p-2.5 overflow-hidden z-10 transition-colors ${
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
+                  }}
+                  className={`group absolute text-left rounded-xl border p-2.5 overflow-hidden z-10 cursor-pointer transition-colors ${
                     hasConflict
                       ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D] hover:bg-[#FDE4E4]'
                       : isCancelled
-                      ? 'bg-[#F6F7F9] border-[#E2E6EC] text-[#7B8599] line-through'
+                      ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
                       : `${palette.bg} ${palette.border} ${palette.text} hover:brightness-[0.97]`
                   }`}
                   style={{
@@ -815,49 +1147,58 @@ export function CalendarViews({
                     width: `calc(${widthPct}% - 8px)`,
                   }}
                 >
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums font-medium">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums font-bold">
                     <span className="truncate">{formatTimeRange(s.startTime, s.durationMinutes)}</span>
                     <span className="inline-flex items-center gap-1.5 shrink-0">
                       {hasConflict && (
-                        <span className="inline-flex items-center gap-1 text-[#D92228]">
+                        <span className="inline-flex items-center gap-1 text-[#DC2626]">
                           <AlertTriangle className="w-3 h-3" />
                           Overlap
                         </span>
                       )}
-                      {!visitorMode && canEdit && (
-                        <span
-                          className="w-5 h-5 rounded-md inline-flex items-center justify-center bg-white/70 opacity-65 group-hover:opacity-100 transition-opacity"
+                      {!visitorMode && canEdit && !isCancelled && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditSurgery(s);
+                          }}
+                          className="w-6 h-6 rounded-full inline-flex items-center justify-center bg-white/85 hover:bg-white text-[#0A2F7C] shadow-xs transition-all"
                           title="Edit appointment"
-                          aria-hidden="true"
+                          aria-label="Edit appointment"
                         >
                           <Pencil className="w-3 h-3" />
-                        </span>
+                        </button>
                       )}
                     </span>
                   </div>
-                  <div className="text-sm font-semibold truncate mt-1">
+                  <div className="text-sm font-extrabold truncate mt-1">
                     {visitorMode ? 'Booked Slot' : s.patientName}
                   </div>
                   {height >= 72 && (
-                    <div className="text-xs opacity-85 truncate mt-0.5">
+                    <div className="text-xs font-semibold opacity-90 truncate mt-0.5">
                       {formatProcedureDisplay(s.procedureType, s.procedureOther)}
                       {!visitorMode && s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''}
                     </div>
                   )}
                   {height >= 96 && (
-                    <div className="text-xs opacity-75 truncate mt-1">
-                      {s.surgeonName}
-                      {!visitorMode && s.assistantName ? ` · Asst. ${s.assistantName}` : ''}
+                    <div className="text-xs font-medium opacity-85 truncate mt-1">
+                      {splitText || (
+                        <>
+                          {s.surgeonName}
+                          {!visitorMode && s.assistantName ? ` · Asst. ${s.assistantName}` : ''}
+                        </>
+                      )}
                     </div>
                   )}
                   {height >= 124 && !visitorMode && (
-                    <div className="text-[11px] opacity-75 truncate mt-1 font-mono tabular-nums">
+                    <div className="text-[11px] font-mono tabular-nums font-semibold opacity-80 truncate mt-1">
                       {s.mrNumber ? `MR: ${s.mrNumber} · ` : ''}
                       {s.status}
                       {s.patientPhone ? ` · ${s.patientPhone}` : ''}
                     </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>

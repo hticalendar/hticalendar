@@ -133,6 +133,10 @@ service cloud.firestore {
         && (procedureType != 'Other' || procedureOther.size() >= 1);
     }
 
+    function isValidDoctorProcedures(list) {
+      return list is list && list.size() <= 6;
+    }
+
     function isValidSurgeryFinancials(d) {
       return d.graftCount is number && d.graftCount >= 0 && d.graftCount <= 50000
         && d.ratePerGraft is number && d.ratePerGraft >= 0 && d.ratePerGraft <= 100000
@@ -183,6 +187,7 @@ service cloud.firestore {
           'durationMinutes',
           'procedureType',
           'procedureOther',
+          'doctorProcedures',
           'status',
           'cardColor',
           'graftCount',
@@ -199,6 +204,7 @@ service cloud.firestore {
         ])
         && (!('caseId' in d) || (d.caseId is string && d.caseId.size() >= 4 && d.caseId.size() <= 24 && d.caseId.matches('^HTI-[A-Z0-9\\-]+$')))
         && (!('mrNumber' in d) || (d.mrNumber is string && d.mrNumber.size() <= 20 && (d.mrNumber == '' || d.mrNumber.matches('^[0-9]{1,8}-[0-9]{4}$'))))
+        && (!('doctorProcedures' in d) || isValidDoctorProcedures(d.doctorProcedures))
         && (!('cardColor' in d) || d.cardColor in ['', 'indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white'])
         && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && d.patientName is string && d.patientName.size() >= 1 && d.patientName.size() <= 140
@@ -270,10 +276,12 @@ service cloud.firestore {
           'durationMinutes',
           'surgeonName',
           'procedureType',
+          'doctorProcedures',
           'status',
           'cardColor',
           'updatedAt'
         ])
+        && (!('doctorProcedures' in d) || isValidDoctorProcedures(d.doctorProcedures))
         && (!('cardColor' in d) || d.cardColor in ['', 'indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white'])
         && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && d.startTime is string && d.startTime.size() == 5 && d.startTime.matches('^([01]\\d|2[0-3]):[0-5]\\d$')
@@ -391,6 +399,7 @@ service cloud.firestore {
           'durationMinutes',
           'procedureType',
           'procedureOther',
+          'doctorProcedures',
           'status',
           'cardColor',
           'graftCount',
@@ -425,6 +434,7 @@ service cloud.firestore {
           'durationMinutes',
           'surgeonName',
           'procedureType',
+          'doctorProcedures',
           'status',
           'cardColor',
           'updatedAt'

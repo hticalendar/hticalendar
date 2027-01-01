@@ -27,6 +27,11 @@ export function exportSurgeriesExcel(surgeries: Surgery[], filename: string): vo
     Surgeon: sanitizeFormula(s.surgeonName),
     'Assistant / Co-Surgeon': sanitizeFormula(s.assistantName),
     'Procedure Type': sanitizeFormula(formatProcedureDisplay(s.procedureType, s.procedureOther)),
+    'Doctor / Procedure Split': sanitizeFormula(
+      s.doctorProcedures && s.doctorProcedures.length > 0
+        ? s.doctorProcedures.map((dp) => `${dp.surgeonName}: ${dp.procedure}`).join(' | ')
+        : ''
+    ),
     'Total Grafts': s.graftCount,
     Status: s.status,
     'Remarks / Special Instructions': sanitizeFormula(s.remarks),
@@ -47,6 +52,7 @@ export function exportSurgeriesExcel(surgeries: Surgery[], filename: string): vo
     { wch: 22 }, // Surgeon
     { wch: 22 }, // Assistant
     { wch: 26 }, // Procedure
+    { wch: 36 }, // Doctor / Procedure Split
     { wch: 12 }, // Grafts
     { wch: 13 }, // Status
     { wch: 32 }, // Remarks

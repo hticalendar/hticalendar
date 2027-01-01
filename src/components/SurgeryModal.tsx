@@ -6,6 +6,7 @@ import {
   Clock,
   MessageCircle,
   Phone,
+  Plus,
   Trash2,
   X,
 } from 'lucide-react';
@@ -15,6 +16,7 @@ import {
   SURGEON_COLOR_KEYS,
   SURGERY_STATUSES,
   type ClinicSettings,
+  type DoctorProcedureItem,
   type ProcedureType,
   type Surgeon,
   type SurgeonColorKey,
@@ -59,6 +61,7 @@ export interface SurgeryFormPayload {
   durationMinutes: number;
   procedureType: ProcedureType;
   procedureOther: string;
+  doctorProcedures: DoctorProcedureItem[];
   status: SurgeryStatus;
   cardColor: SurgeonColorKey | '';
   graftCount: number;
@@ -137,6 +140,7 @@ export function SurgeryModal({
   const [assistantCustomMode, setAssistantCustomMode] = useState(false);
   const [procedureType, setProcedureType] = useState<ProcedureType>('FUE (Head / Scalp)');
   const [procedureOther, setProcedureOther] = useState('');
+  const [doctorProcedures, setDoctorProcedures] = useState<DoctorProcedureItem[]>([]);
   const [status, setStatus] = useState<SurgeryStatus>('Scheduled');
   const [cardColor, setCardColor] = useState<SurgeonColorKey | ''>('');
 
@@ -176,6 +180,9 @@ export function SurgeryModal({
       setAssistantName(editingSurgery.assistantName);
       setProcedureType(editingSurgery.procedureType);
       setProcedureOther(editingSurgery.procedureOther);
+      setDoctorProcedures(
+        editingSurgery.doctorProcedures ? editingSurgery.doctorProcedures.map((dp) => ({ ...dp })) : []
+      );
       setStatus(editingSurgery.status);
       setCardColor(editingSurgery.cardColor || '');
       setGraftCount(String(editingSurgery.graftCount));
@@ -208,6 +215,7 @@ export function SurgeryModal({
       setAssistantName('');
       setProcedureType('FUE (Head / Scalp)');
       setProcedureOther('');
+      setDoctorProcedures([]);
       setStatus('Scheduled');
       setCardColor('');
       setGraftCount('2500');
@@ -351,6 +359,13 @@ export function SurgeryModal({
       durationMinutes: Math.max(LIMITS.durationMin, Math.min(LIMITS.durationMax, Math.round(durationMinutes))),
       procedureType,
       procedureOther: procedureType === 'Other' ? procedureOther.trim().slice(0, LIMITS.procedureOtherMax) : '',
+      doctorProcedures: doctorProcedures
+        .map((dp) => ({
+          surgeonName: dp.surgeonName.trim().slice(0, LIMITS.surgeonNameMax),
+          procedure: dp.procedure.trim().slice(0, 100),
+        }))
+        .filter((dp) => dp.surgeonName && dp.procedure)
+        .slice(0, 6),
       status,
       cardColor,
       graftCount: Math.max(0, Math.round(parsedGrafts)),
@@ -810,6 +825,105 @@ export function SurgeryModal({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Multi-Doctor Procedure Split (e.g. FUT by Dr. Humayun, FUE Chin by Dr. Zehra) */}
+              <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#F4F8FE] border border-[#D4E3F6] space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-[#0A2F7C]">
+                      Split Procedures Across Primary Doctors (Optional)
+                    </div>
+                    <p className="text-[11px] text-[#3C5682]">
+                      Example: Dr. M Humayun Mohmand → FUT, and Dr. Zehra Aslam → FUE Chin.
+                    </p>
+                  </div>
+                  {!isReadOnly && doctorProcedures.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDoctorProcedures((prev) => [
+                          ...prev,
+                          {
+                            surgeonName:
+                              prev.length === 0 && surgeonName
+                                ? surgeonName
+                                : surgeonSuggestions.find(
+                                    (nm) => !prev.some((p) => p.surgeonName === nm)
+                                  ) || '',
+                            procedure: prev.length === 0 ? procedureType : 'FUE Chin',
+                          },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold text-[#0A2F7C] bg-white border border-[#C5D8F2] hover:bg-[#E8F1FC] rounded-full transition-colors whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Doctor</span>
+                    </button>
+                  )}
+                </div>
+
+                {doctorProcedures.length > 0 && (
+                  <div className="space-y-2">
+                    {doctorProcedures.map((item, idx) => (
+                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
+                        <select
+                          value={item.surgeonName}
+                          disabled={isReadOnly}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDoctorProcedures((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, surgeonName: val } : row))
+                            );
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs font-semibold text-[#0C2046] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
+                        >
+                          <option value="">Select Doctor...</option>
+                          {surgeonSuggestions.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={
+                            PROCEDURE_TYPES.includes(item.procedure as ProcedureType)
+                              ? item.procedure
+                              : item.procedure
+                          }
+                          disabled={isReadOnly}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDoctorProcedures((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, procedure: val } : row))
+                            );
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs font-medium text-[#0C2046] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
+                        >
+                          {PROCEDURE_TYPES.map((proc) => (
+                            <option key={proc} value={proc}>
+                              {proc}
+                            </option>
+                          ))}
+                        </select>
+
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDoctorProcedures((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1.5 text-[#B4232C] hover:bg-[#FEE2E2] rounded-lg justify-self-end"
+                            aria-label="Remove doctor procedure"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>

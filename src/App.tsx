@@ -18,6 +18,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -39,6 +40,7 @@ import {
   LogOut,
   MoreVertical,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -84,6 +86,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrandLogo } from './components/LoginScreen';
 import { CalendarViews } from './components/CalendarViews';
 import { SurgeryModal, type SurgeryFormPayload } from './components/SurgeryModal';
+import { SurgeryDetailsModal } from './components/SurgeryDetailsModal';
 import { PatientLookupModal } from './components/PatientLookupModal';
 import { ScheduleLedger } from './components/ScheduleLedger';
 import { SurgeonsView } from './components/SurgeonsView';
@@ -236,6 +239,7 @@ function slotToCalendarEntry(slot: PublicSlot): Surgery {
     surgeonName: fixDoctorSpelling(slot.surgeonName),
     procedureType: slot.procedureType,
     procedureOther: '',
+    doctorProcedures: slot.doctorProcedures || [],
     status: slot.status,
     cardColor: slot.cardColor || '',
     patientName: 'Booked Slot',
@@ -301,7 +305,8 @@ function ClinicApp() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [visitorSlotModal, setVisitorSlotModal] = useState<Surgery | null>(null);
+  const [detailsSurgery, setDetailsSurgery] = useState<Surgery | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const showToast = useCallback((message: string, tone: 'info' | 'warning' = 'info') => {
@@ -426,11 +431,11 @@ function ClinicApp() {
   const canEdit = effectiveRole === 'admin' || effectiveRole === 'editor';
   const isVisitorMode = !isAuthorized;
 
-  // Non-PII publicSlots listener (runs for passwordless visitors immediately!)
+  // Non-PII publicSlots listener (runs immediately for ALL visitors without login!)
   useEffect(() => {
     if (!authReady || isAuthorized) return;
     setDataLoading(true);
-    const q = query(collection(db, 'publicSlots'), orderBy('surgeryDate', 'asc'), limit(500));
+    const q = query(collection(db, 'publicSlots'), orderBy('surgeryDate', 'desc'), limit(1000));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -457,8 +462,8 @@ function ClinicApp() {
 
     const surgeriesQuery = query(
       collection(db, 'surgeries'),
-      orderBy('surgeryDate', 'asc'),
-      limit(500)
+      orderBy('surgeryDate', 'desc'),
+      limit(1000)
     );
     const unsubSurgeries = onSnapshot(
       surgeriesQuery,
@@ -618,14 +623,16 @@ function ClinicApp() {
     if (!isAdmin || surgeries.length === 0) return;
     try {
       const batch = writeBatch(db);
-      for (const s of surgeries.slice(0, 200)) {
+      for (const s of surgeries.slice(0, 400)) {
         batch.set(doc(db, 'publicSlots', s.id), {
           surgeryDate: s.surgeryDate,
           startTime: s.startTime,
           durationMinutes: s.durationMinutes,
           surgeonName: fixDoctorSpelling(s.surgeonName),
           procedureType: s.procedureType,
+          doctorProcedures: s.doctorProcedures || [],
           status: s.status,
+          cardColor: s.cardColor || '',
           updatedAt: serverTimestamp(),
         });
       }
@@ -635,6 +642,48 @@ function ClinicApp() {
       handleFirestoreError(error, OperationType.WRITE, 'publicSlots');
     }
   }, [isAdmin, surgeries, showToast]);
+
+  const handleRefreshSchedule = useCallback(async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      if (isAuthorized && user) {
+        const [surgSnap, sgSnap] = await Promise.all([
+          getDocsFromServer(
+            query(collection(db, 'surgeries'), orderBy('surgeryDate', 'desc'), limit(1000))
+          ),
+          getDocsFromServer(query(collection(db, 'surgeons'), orderBy('name', 'asc'), limit(100))),
+        ]);
+        setSurgeries(
+          surgSnap.docs.map((d) => ({
+            ...(d.data() as Omit<Surgery, 'id'>),
+            id: d.id,
+          }))
+        );
+        setSurgeons(
+          sgSnap.docs.map((d) => ({
+            ...(d.data() as Omit<Surgeon, 'id'>),
+            id: d.id,
+          }))
+        );
+      } else {
+        const slotSnap = await getDocsFromServer(
+          query(collection(db, 'publicSlots'), orderBy('surgeryDate', 'desc'), limit(1000))
+        );
+        setPublicSlots(
+          slotSnap.docs.map((d) => ({
+            ...(d.data() as Omit<PublicSlot, 'id'>),
+            id: d.id,
+          }))
+        );
+      }
+      showToast('Schedule refreshed');
+    } catch {
+      showToast('Could not refresh — check internet connection', 'warning');
+    } finally {
+      setTimeout(() => setRefreshing(false), 350);
+    }
+  }, [refreshing, isAuthorized, user, showToast]);
 
   const calendarEntries = useMemo(() => {
     if (isAuthorized) return surgeries;
@@ -684,34 +733,62 @@ function ClinicApp() {
 
   const visibleCalendarEntries = useMemo(() => {
     if (!calendarSurgeonFilter) return calendarEntries;
-    return calendarEntries.filter((s) => s.surgeonName === calendarSurgeonFilter);
+    const target = calendarSurgeonFilter.trim().toLowerCase();
+    return calendarEntries.filter((s) => {
+      if (s.surgeonName.trim().toLowerCase() === target) return true;
+      return Boolean(
+        s.doctorProcedures?.some((dp) => dp.surgeonName.trim().toLowerCase() === target)
+      );
+    });
   }, [calendarEntries, calendarSurgeonFilter]);
 
   // Count active (non-cancelled) appointments per doctor for the currently selected Day / Week / Month
+  // Includes past (completed/earlier), today's, and upcoming booked surgeries within that period.
   const doctorCountsInRange = useMemo(() => {
+    const weekStart = startOfWeek(currentDate, { weekStartsOn: 0 });
+    const weekEnd = endOfWeek(currentDate, { weekStartsOn: 0 });
     const startStr =
       calendarMode === 'day'
         ? format(currentDate, 'yyyy-MM-dd')
         : calendarMode === 'week'
-        ? format(startOfWeek(currentDate, { weekStartsOn: 0 }), 'yyyy-MM-dd')
+        ? format(weekStart, 'yyyy-MM-dd')
         : format(startOfMonth(currentDate), 'yyyy-MM-dd');
     const endStr =
       calendarMode === 'day'
         ? startStr
         : calendarMode === 'week'
-        ? format(endOfWeek(currentDate, { weekStartsOn: 0 }), 'yyyy-MM-dd')
+        ? format(weekEnd, 'yyyy-MM-dd')
         : format(endOfMonth(currentDate), 'yyyy-MM-dd');
+
+    const periodLabel =
+      calendarMode === 'month'
+        ? format(currentDate, 'MMMM yyyy')
+        : calendarMode === 'week'
+        ? `Week: ${
+            weekStart.getMonth() === weekEnd.getMonth()
+              ? `${format(weekStart, 'MMM d')} – ${format(weekEnd, 'd')}`
+              : `${format(weekStart, 'MMM d')} – ${format(weekEnd, 'MMM d')}`
+          }`
+        : format(currentDate, 'EEE, MMM d, yyyy');
 
     const map = new Map<string, number>();
     let total = 0;
     for (const entry of calendarEntries) {
       if (entry.status === 'Cancelled') continue;
       if (entry.surgeryDate < startStr || entry.surgeryDate > endStr) continue;
-      const key = entry.surgeonName.trim().toLowerCase();
-      map.set(key, (map.get(key) || 0) + 1);
+      const seenDoctors = new Set<string>();
+      const primaryKey = entry.surgeonName.trim().toLowerCase();
+      if (primaryKey) seenDoctors.add(primaryKey);
+      for (const dp of entry.doctorProcedures || []) {
+        const dpKey = dp.surgeonName.trim().toLowerCase();
+        if (dpKey) seenDoctors.add(dpKey);
+      }
+      for (const key of seenDoctors) {
+        map.set(key, (map.get(key) || 0) + 1);
+      }
       total += 1;
     }
-    return { map, total };
+    return { map, total, periodLabel };
   }, [calendarEntries, calendarMode, currentDate]);
 
   // Merge saved Firestore surgeons with the clinic's 3 default doctors so they are always selectable & color-coded
@@ -762,7 +839,12 @@ function ClinicApp() {
   const uniqueSurgeonNames = useMemo(() => {
     const names = new Set<string>();
     for (const s of effectiveSurgeons) if (s.active) names.add(s.name);
-    for (const c of calendarEntries) if (c.surgeonName) names.add(c.surgeonName);
+    for (const c of calendarEntries) {
+      if (c.surgeonName) names.add(c.surgeonName);
+      for (const dp of c.doctorProcedures || []) {
+        if (dp.surgeonName) names.add(dp.surgeonName);
+      }
+    }
     return Array.from(names);
   }, [effectiveSurgeons, calendarEntries]);
 
@@ -786,8 +868,12 @@ function ClinicApp() {
   };
 
   const handleOpenSurgery = (surgery: Surgery) => {
-    if (isVisitorMode) {
-      setVisitorSlotModal(surgery);
+    setDetailsSurgery(surgery);
+  };
+
+  const handleEditSurgeryDirect = (surgery: Surgery) => {
+    if (isVisitorMode || !canEdit) {
+      setDetailsSurgery(surgery);
       return;
     }
     setPrefillPatient(null);
@@ -812,6 +898,7 @@ function ClinicApp() {
         durationMinutes: payload.durationMinutes,
         surgeonName: payload.surgeonName,
         procedureType: payload.procedureType,
+        doctorProcedures: payload.doctorProcedures || [],
         status: payload.status,
         cardColor: payload.cardColor || '',
         updatedAt: serverTimestamp(),
@@ -894,6 +981,7 @@ function ClinicApp() {
         durationMinutes: surgery.durationMinutes,
         surgeonName: surgery.surgeonName,
         procedureType: surgery.procedureType,
+        doctorProcedures: surgery.doctorProcedures || [],
         status: nextStatus,
         cardColor: surgery.cardColor || '',
         updatedAt: serverTimestamp(),
@@ -1278,6 +1366,16 @@ function ClinicApp() {
 
         {/* Right: Elevated white circular & pill website controls */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleRefreshSchedule}
+            disabled={refreshing}
+            className="w-9 h-9 inline-flex items-center justify-center rounded-full bg-white hover:bg-[#F2F7FE] text-[#0A2F7C] border border-[#C5D8F2] shadow-[0_3px_12px_rgba(11,53,138,0.12)] disabled:opacity-70 transition-all shrink-0"
+            aria-label="Refresh schedule"
+            title="Refresh latest schedule"
+          >
+            <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
 
           <TomorrowNotifications
             entries={calendarEntries}
@@ -1658,10 +1756,22 @@ function ClinicApp() {
               </div>
             </div>
 
-            {/* Floating White Doctor Legend Card with Divider Lines & Color Picker */}
+            {/* Floating White Doctor Legend Card with Period Count Badges & Color Picker */}
             {effectiveSurgeons.some((s) => s.active) && (
-              <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-2xl shadow-[0_4px_18px_rgba(11,53,138,0.06)] px-2 sm:px-3 py-2">
-                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-1.5 sm:divide-x sm:divide-[#E6EFFA]">
+              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_4px_18px_rgba(11,53,138,0.08)] px-3 py-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#E6EFFA]">
+                  <span className="text-[11px] font-bold text-[#0A2F7C] truncate">
+                    {calendarMode === 'month'
+                      ? `Surgeries in ${doctorCountsInRange.periodLabel}`
+                      : calendarMode === 'week'
+                      ? `Surgeries (${doctorCountsInRange.periodLabel})`
+                      : `Surgeries on ${doctorCountsInRange.periodLabel}`}
+                  </span>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#DCEAFB] text-[#0A2F7C] font-mono tabular-nums text-[11px] font-extrabold shrink-0">
+                    Total: {doctorCountsInRange.total}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:flex sm:flex-nowrap sm:items-center sm:justify-between gap-y-1.5 sm:divide-x sm:divide-[#E2ECF8]">
                   {effectiveSurgeons
                     .filter((s) => s.active)
                     .map((s) => {
@@ -1672,44 +1782,56 @@ function ClinicApp() {
                       return (
                         <div
                           key={s.id}
-                          className="relative flex-1 min-w-[45%] sm:min-w-0 inline-flex items-center justify-start sm:justify-center gap-2 px-2 sm:px-3 py-0.5"
+                          className="relative sm:flex-1 min-w-0 inline-flex items-center justify-between sm:justify-center gap-2 px-1 sm:px-3 py-0.5"
                         >
-                          {canEdit ? (
+                          <div className="inline-flex items-center gap-2 min-w-0">
+                            {canEdit ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLegendColorPickerId((prev) => (prev === s.id ? null : s.id))
+                                }
+                                className={`w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-white shadow-xs transition-transform hover:scale-110 ${palette.swatch}`}
+                                title={`Change color (${palette.label})`}
+                                aria-label={`Change color for ${s.name}`}
+                              />
+                            ) : (
+                              <span className={`w-3 h-3 rounded-full shrink-0 ${palette.swatch}`} />
+                            )}
                             <button
                               type="button"
                               onClick={() =>
-                                setLegendColorPickerId((prev) => (prev === s.id ? null : s.id))
+                                setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
                               }
-                              className={`w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-white shadow-xs transition-transform hover:scale-110 ${palette.swatch}`}
-                              title={`Change color (${palette.label})`}
-                              aria-label={`Change color for ${s.name}`}
-                            />
-                          ) : (
-                            <span className={`w-3 h-3 rounded-full shrink-0 ${palette.swatch}`} />
-                          )}
+                              className={`inline-flex items-center gap-1.5 min-w-0 transition-opacity hover:text-[#0A2F7C] text-left ${
+                                calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
+                              }`}
+                            >
+                              <span
+                                className={`text-xs truncate ${
+                                  isSelected ? 'font-extrabold text-[#0A2F7C]' : 'font-semibold text-[#0C2046]'
+                                }`}
+                              >
+                                {s.name}
+                              </span>
+                            </button>
+                          </div>
+
                           <button
                             type="button"
                             onClick={() =>
                               setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
                             }
-                            className={`inline-flex items-center gap-1 transition-opacity hover:text-[#0B358A] text-left truncate ${
-                              calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
+                            className={`inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded-full font-mono tabular-nums text-[11px] font-extrabold shrink-0 transition-colors ${
+                              count > 0
+                                ? isSelected
+                                  ? 'bg-[#0A2F7C] text-white'
+                                  : 'bg-[#DCEAFB] text-[#0A2F7C] border border-[#BFD6F4]'
+                                : 'bg-[#F0F4FA] text-[#64748B] border border-[#DCE5F2]'
                             }`}
+                            title={`${s.name}: ${count} ${count === 1 ? 'surgery' : 'surgeries'} in ${doctorCountsInRange.periodLabel}`}
                           >
-                            <span
-                              className={`text-[11px] sm:text-xs truncate ${
-                                isSelected ? 'font-bold text-[#0B358A]' : 'font-medium text-[#10244D]'
-                              }`}
-                            >
-                              {s.name}{' '}
-                              <span
-                                className={`font-mono tabular-nums font-semibold ${
-                                  count > 0 ? 'text-[#0B358A]' : 'text-[#6E82A4]'
-                                }`}
-                              >
-                                ({count})
-                              </span>
-                            </span>
+                            {count}
                           </button>
 
                         {canEdit && pickerOpen && (
@@ -1825,6 +1947,7 @@ function ClinicApp() {
                   setCalendarMode('day');
                 }}
                 onOpenSurgery={handleOpenSurgery}
+                onEditSurgery={handleEditSurgeryDirect}
                 onCreateAt={(dateStr, time) => handleOpenCreate(dateStr, time)}
                 onQuickReschedule={handleQuickReschedule}
               />
@@ -1943,84 +2066,17 @@ function ClinicApp() {
         />
       )}
 
-      {/* Visitor Read-Only Booked Slot Detail Modal (Zero PII) */}
-      {visitorSlotModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#181E2E]/40 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-sm bg-white border border-[#E2E6EC] rounded-xl p-5 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-base font-bold text-[#181E2E]">
-                  Booked Surgery Slot
-                </h2>
-                <p className="text-xs font-mono tabular-nums text-[#586276] mt-0.5">
-                  {visitorSlotModal.surgeryDate} ·{' '}
-                  {formatTimeRange(visitorSlotModal.startTime, visitorSlotModal.durationMinutes)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVisitorSlotModal(null)}
-                className="p-1 text-[#7B8599] hover:text-[#181E2E]"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <dl className="mt-4 space-y-2 text-xs border-t border-b border-[#EDF0F4] py-3">
-              <div className="flex justify-between gap-3">
-                <dt className="text-[#586276]">Procedure</dt>
-                <dd className="font-medium text-[#181E2E] text-right">
-                  {visitorSlotModal.procedureType}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[#586276]">Surgeon</dt>
-                <dd className="font-medium text-[#181E2E]">{visitorSlotModal.surgeonName}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[#586276]">Duration</dt>
-                <dd className="font-mono text-[#181E2E]">
-                  {formatDuration(visitorSlotModal.durationMinutes)}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-[#586276]">Status</dt>
-                <dd className="font-medium text-[#181E2E]">{visitorSlotModal.status}</dd>
-              </div>
-            </dl>
-
-            <p className="mt-3 text-[11px] text-[#586276] leading-relaxed">
-              Patient names, phone numbers, remarks, and editing are protected for authorized
-              clinic staff only.
-            </p>
-
-            <div className="mt-4 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setVisitorSlotModal(null)}
-                className="flex-1 px-3 py-2 text-xs font-medium text-[#334155] border border-[#D5DBE5] rounded-lg hover:bg-[#F6F7F9]"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setVisitorSlotModal(null);
-                  handleSignIn();
-                }}
-                className="flex-1 px-3 py-2 text-xs font-medium text-white bg-[#232C8A] hover:bg-[#1A226F] rounded-lg"
-              >
-                Staff Login
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Large Centered Surgery Details Popup (Visitor Zero-PII OR Full Staff Details) */}
+      <SurgeryDetailsModal
+        surgery={detailsSurgery}
+        surgeons={effectiveSurgeons}
+        visitorMode={isVisitorMode}
+        canEdit={canEdit}
+        isAdmin={isAdmin}
+        onClose={() => setDetailsSurgery(null)}
+        onEdit={(surgery) => handleEditSurgeryDirect(surgery)}
+        onSignIn={handleSignIn}
+      />
 
       <LoginModal
         open={loginModalOpen}
