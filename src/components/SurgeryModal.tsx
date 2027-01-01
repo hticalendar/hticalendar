@@ -31,11 +31,13 @@ import {
   formatProcedureShort,
   formatTime12h,
   formatTimeRange,
+  formatTimeSince,
   generateCaseId,
   getDisplayCaseId,
   getNationalPart,
   normalizePhoneToE164,
   parseTimeToMinutes,
+  toTitleCaseName,
   whatsappLink,
 } from '../lib/validation';
 import { PhoneInput } from './PhoneInput';
@@ -316,7 +318,7 @@ export function SurgeryModal({
     const payload: SurgeryFormPayload = {
       caseId: caseId || generateCaseId(surgeryDate),
       surgeryDate,
-      patientName: patientName.trim().slice(0, LIMITS.patientNameMax),
+      patientName: toTitleCaseName(patientName).slice(0, LIMITS.patientNameMax),
       patientPhone: normalizedPhone.e164,
       patientPhoneCountry: normalizedPhone.country,
       referredBy: referredBy.trim().slice(0, LIMITS.referredByMax),
@@ -463,9 +465,17 @@ export function SurgeryModal({
                   disabled={isReadOnly}
                   maxLength={LIMITS.patientNameMax}
                   onChange={(e) => setPatientName(e.target.value)}
-                  placeholder="Enter full patient name"
+                  onBlur={() => {
+                    if (patientName.trim()) {
+                      setPatientName(toTitleCaseName(patientName));
+                    }
+                  }}
+                  placeholder="e.g. Ahmed Raza"
                   className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                 />
+                <p className="mt-1 text-[11px] text-[#6E82A4]">
+                  First letter of each word is auto-capitalized (e.g. Ahmed Raza).
+                </p>
                 {errors.patientName && <p className="mt-1 text-xs text-[#D92228]">{errors.patientName}</p>}
               </div>
 
@@ -506,38 +516,52 @@ export function SurgeryModal({
                     setPhoneE164(next.e164);
                   }}
                 />
-                {matchedPatientHistory.length > 0 && (
-                  <div className="mt-2.5 p-3 rounded-lg bg-[#EEF0FA] border border-[#D2D7EE] text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-[#1E2677]">
-                        Returning patient: {matchedPatientHistory[0].patientName} ({matchedPatientHistory.length}{' '}
-                        {matchedPatientHistory.length === 1 ? 'previous case' : 'previous cases'})
-                      </span>
-                      {!isReadOnly && patientName.trim() !== matchedPatientHistory[0].patientName && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPatientName(matchedPatientHistory[0].patientName);
-                            if (!referredBy.trim()) {
-                              setReferredBy(matchedPatientHistory[0].referredBy);
-                            }
-                          }}
-                          className="text-[#232C8A] font-semibold underline underline-offset-2"
-                        >
-                          Auto-fill name
-                        </button>
-                      )}
+                {matchedPatientHistory.length > 0 && (() => {
+                  const activeHistory = matchedPatientHistory.filter((c) => c.status !== 'Cancelled');
+                  const orderedForFirst = activeHistory.length > 0 ? activeHistory : matchedPatientHistory;
+                  const firstSession = orderedForFirst[orderedForFirst.length - 1];
+                  const firstAgo = formatTimeSince(firstSession.surgeryDate);
+                  const displayHistoryName = toTitleCaseName(matchedPatientHistory[0].patientName);
+                  return (
+                    <div className="mt-2.5 p-3 rounded-xl bg-[#EEF4FC] border border-[#DCE7F6] text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#0B358A]">
+                          Returning patient: {displayHistoryName} ({matchedPatientHistory.length}{' '}
+                          {matchedPatientHistory.length === 1 ? 'previous session' : 'previous sessions'})
+                        </span>
+                        {!isReadOnly && toTitleCaseName(patientName) !== displayHistoryName && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPatientName(displayHistoryName);
+                              if (!referredBy.trim()) {
+                                setReferredBy(matchedPatientHistory[0].referredBy);
+                              }
+                            }}
+                            className="text-[#0B358A] font-semibold underline underline-offset-2"
+                          >
+                            Auto-fill name
+                          </button>
+                        )}
+                      </div>
+                      <div className="mt-1 text-[11px] font-medium text-[#1E3A8A]">
+                        First session:{' '}
+                        <span className="font-mono tabular-nums font-semibold">
+                          {firstSession.surgeryDate}
+                        </span>
+                        {firstAgo ? ` (${firstAgo})` : ''}
+                      </div>
+                      <div className="mt-1.5 space-y-1 text-[11px] text-[#334155]">
+                        {matchedPatientHistory.slice(0, 3).map((prev) => (
+                          <div key={prev.id}>
+                            <span className="font-mono tabular-nums">{prev.surgeryDate}</span> ·{' '}
+                            {prev.procedureType} · {prev.surgeonName} · {prev.graftCount.toLocaleString()} grafts
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <div className="mt-1.5 space-y-1 text-[11px] text-[#334155]">
-                      {matchedPatientHistory.slice(0, 3).map((prev) => (
-                        <div key={prev.id}>
-                          <span className="font-mono tabular-nums">{prev.surgeryDate}</span> ·{' '}
-                          {prev.procedureType} · {prev.surgeonName} · {prev.graftCount.toLocaleString()} grafts
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
               </div>
 
               <div className="sm:col-span-2">

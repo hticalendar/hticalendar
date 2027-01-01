@@ -219,10 +219,10 @@ export function LoginModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-sm bg-white border border-[#D2D9EC] rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-sm bg-white border border-[#DCE7F6] rounded-3xl shadow-[0_20px_50px_rgba(11,53,138,0.2)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 bg-[#1E2677] border-b-[3px] border-[#E31E24] flex items-center justify-between gap-3">
+        <div className="px-5 py-4 bg-gradient-to-r from-[#0B358A] to-[#1D54B8] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-white min-w-0">
             <KeyRound className="w-4 h-4 shrink-0" />
             <h2 className="font-display text-sm sm:text-base font-bold truncate">
@@ -248,7 +248,7 @@ export function LoginModal({
         <div className="p-5 space-y-4">
           {needsVerification && currentUser ? (
             <div className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-[#EEF1FC] border border-[#C8D1E8] text-xs text-[#1E2677] space-y-1.5">
+              <div className="p-3.5 rounded-2xl bg-[#EEF4FC] border border-[#DCE7F6] text-xs text-[#0B358A] space-y-1.5">
                 <div className="flex items-center gap-2 font-semibold">
                   <Mail className="w-4 h-4 shrink-0" />
                   <span>One-time email confirmation</span>
@@ -262,12 +262,12 @@ export function LoginModal({
               </div>
 
               {error && (
-                <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#F5C2C4] text-xs text-[#991B1B]">
+                <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#F5C2C4] text-xs text-[#991B1B]">
                   {error}
                 </div>
               )}
               {info && (
-                <div className="p-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
+                <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
                   <Check className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{info}</span>
                 </div>
@@ -277,7 +277,7 @@ export function LoginModal({
                 type="button"
                 disabled={busy}
                 onClick={handleCheckVerified}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#232C8A] hover:bg-[#1A226F] disabled:opacity-60 rounded-xl transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0B358A] hover:bg-[#08286B] disabled:opacity-60 rounded-full transition-colors"
               >
                 <RefreshCw className="w-4 h-4" />
                 <span>I Verified — Continue</span>
@@ -288,7 +288,7 @@ export function LoginModal({
                   type="button"
                   disabled={busy}
                   onClick={handleResendVerification}
-                  className="flex-1 px-3 py-2 text-xs font-semibold text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] rounded-lg transition-colors"
+                  className="flex-1 px-3 py-2 text-xs font-semibold text-[#0B358A] bg-white border border-[#DCE7F6] hover:bg-[#EEF4FC] rounded-full transition-colors"
                 >
                   Resend Email
                 </button>
@@ -300,7 +300,7 @@ export function LoginModal({
                     setError(null);
                     setInfo(null);
                   }}
-                  className="flex-1 px-3 py-2 text-xs font-medium text-[#525E76] border border-[#E2E6EC] hover:bg-[#F6F7F9] rounded-lg transition-colors"
+                  className="flex-1 px-3 py-2 text-xs font-medium text-[#525E76] border border-[#E2E6EC] hover:bg-[#F6F7F9] rounded-full transition-colors"
                 >
                   Switch Account
                 </button>
@@ -308,7 +308,7 @@ export function LoginModal({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 p-0.5 bg-[#E6EBF8] rounded-lg text-xs font-medium">
+              <div className="grid grid-cols-2 p-1 bg-[#EEF4FC] rounded-full text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => {
@@ -316,10 +316,10 @@ export function LoginModal({
                     setError(null);
                     setInfo(null);
                   }}
-                  className={`py-1.5 rounded-md transition-colors ${
+                  className={`py-1.5 rounded-full transition-colors ${
                     mode === 'signin'
-                      ? 'bg-white text-[#1E2677] font-semibold shadow-xs'
-                      : 'text-[#525E76] hover:text-[#1E2677]'
+                      ? 'bg-[#0B358A] text-white font-semibold shadow-xs'
+                      : 'text-[#3B5580] hover:text-[#0B358A]'
                   }`}
                 >
                   Sign In
@@ -331,10 +331,10 @@ export function LoginModal({
                     setError(null);
                     setInfo(null);
                   }}
-                  className={`py-1.5 rounded-md transition-colors ${
+                  className={`py-1.5 rounded-full transition-colors ${
                     mode === 'signup'
-                      ? 'bg-white text-[#1E2677] font-semibold shadow-xs'
-                      : 'text-[#525E76] hover:text-[#1E2677]'
+                      ? 'bg-[#0B358A] text-white font-semibold shadow-xs'
+                      : 'text-[#3B5580] hover:text-[#0B358A]'
                   }`}
                 >
                   Create Account
@@ -365,7 +365,7 @@ export function LoginModal({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="hticalendar20@gmail.com"
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+                    className="w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
                   />
                 </div>
 
@@ -381,7 +381,7 @@ export function LoginModal({
                             setError(null);
                             setInfo(null);
                           }}
-                          className="text-[11px] font-medium text-[#232C8A] hover:underline"
+                          className="text-[11px] font-medium text-[#0B358A] hover:underline"
                         >
                           Forgot password?
                         </button>
@@ -396,12 +396,12 @@ export function LoginModal({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="Enter password (min 6 chars)"
-                        className="w-full pl-3 pr-10 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+                        className="w-full pl-3.5 pr-10 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#738099] hover:text-[#181E2E]"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#5F769C] hover:text-[#10244D]"
                         aria-label={showPassword ? 'Hide password' : 'Show password'}
                       >
                         {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -423,7 +423,7 @@ export function LoginModal({
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+                      className="w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
                     />
                   </div>
                 )}
@@ -431,7 +431,7 @@ export function LoginModal({
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-[#232C8A] hover:bg-[#1A226F] disabled:opacity-60 rounded-xl transition-colors"
+                  className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-[#0B358A] hover:bg-[#08286B] disabled:opacity-60 rounded-full shadow-[0_4px_14px_rgba(11,53,138,0.28)] transition-colors"
                 >
                   {busy
                     ? 'Please wait...'
@@ -450,7 +450,7 @@ export function LoginModal({
                       setError(null);
                       setInfo(null);
                     }}
-                    className="w-full text-xs font-medium text-[#525E76] hover:text-[#1E2677] py-1"
+                    className="w-full text-xs font-medium text-[#4C6288] hover:text-[#0B358A] py-1"
                   >
                     Back to Sign In
                   </button>
@@ -458,8 +458,8 @@ export function LoginModal({
               </form>
 
               <div className="relative py-1">
-                <div className="border-t border-[#E6EAF4]" />
-                <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-2.5 text-[11px] text-[#738099]">
+                <div className="border-t border-[#E6EFFA]" />
+                <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-2.5 text-[11px] text-[#5F769C]">
                   or
                 </span>
               </div>
@@ -468,7 +468,7 @@ export function LoginModal({
                 type="button"
                 disabled={busy}
                 onClick={handleGoogleSignIn}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] disabled:opacity-60 rounded-xl transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0B358A] bg-white border border-[#DCE7F6] hover:bg-[#EEF4FC] disabled:opacity-60 rounded-full transition-colors"
               >
                 <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                   <path
@@ -491,8 +491,9 @@ export function LoginModal({
                 <span>Continue with Google</span>
               </button>
 
-              <p className="text-[11px] text-[#738099] text-center leading-relaxed">
-                Your login stays saved on this phone or laptop so you only sign in once.
+              <p className="text-[11px] text-[#5F769C] text-center leading-relaxed">
+                Sign in once on your phone or laptop — it stays permanently logged in until you tap
+                Sign Out.
               </p>
             </>
           )}

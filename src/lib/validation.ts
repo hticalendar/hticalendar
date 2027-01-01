@@ -42,6 +42,38 @@ export function digitsOnly(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+/** Formats full name in Title Case: first letter of each word capital, remaining lowercase. */
+export function toTitleCaseName(value: string): string {
+  const cleaned = value.trim().replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  return cleaned
+    .toLowerCase()
+    .replace(/(^|[\s\-'])([a-z])/g, (_, sep: string, ch: string) => `${sep}${ch.toUpperCase()}`);
+}
+
+/** Short elapsed label for tracking time since a patient's first surgery session. */
+export function formatTimeSince(dateStr: string): string {
+  if (!DATE_REGEX.test(dateStr)) return '';
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const target = new Date(y, m - 1, d);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((today.getTime() - target.getTime()) / (1000 * 60 * 60 * 24));
+  if (diffDays === 0) return 'Today';
+  if (diffDays < 0) {
+    const abs = Math.abs(diffDays);
+    if (abs < 30) return `In ${abs}d`;
+    const mos = Math.floor(abs / 30);
+    return mos < 12 ? `In ${mos} mo${mos === 1 ? '' : 's'}` : `In ${Math.floor(mos / 12)}y`;
+  }
+  if (diffDays < 30) return `${diffDays}d ago`;
+  const totalMonths = Math.floor(diffDays / 30.4375);
+  if (totalMonths < 12) return `${totalMonths} mo${totalMonths === 1 ? '' : 's'} ago`;
+  const yrs = Math.floor(totalMonths / 12);
+  const remMos = totalMonths % 12;
+  return remMos === 0 ? `${yrs} yr${yrs === 1 ? '' : 's'} ago` : `${yrs}y ${remMos}m ago`;
+}
+
 export const LIMITS = {
   staffNameMax: 120,
   emailMax: 128,
