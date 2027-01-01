@@ -1,20 +1,34 @@
 import { useEffect, useState } from 'react';
-import { Check, Save } from 'lucide-react';
+import {
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  sendPasswordResetEmail,
+  updatePassword,
+  type User,
+} from 'firebase/auth';
+import { Check, KeyRound, Save } from 'lucide-react';
 import {
   CURRENCIES,
   CURRENCY_META,
   type ClinicSettings,
   type CurrencyCode,
 } from '../types/clinic';
+import { auth } from '../lib/firebase';
 import { LIMITS } from '../lib/validation';
 
 interface SettingsViewProps {
   settings: ClinicSettings;
   isAdmin: boolean;
+  currentUser?: User | null;
   onSaveSettings: (next: Omit<ClinicSettings, 'updatedByEmail' | 'updatedAt'>) => Promise<void>;
 }
 
-export function SettingsView({ settings, isAdmin, onSaveSettings }: SettingsViewProps) {
+export function SettingsView({
+  settings,
+  isAdmin,
+  currentUser,
+  onSaveSettings,
+}: SettingsViewProps) {
   const [clinicName, setClinicName] = useState(settings.clinicName);
   const [currency, setCurrency] = useState<CurrencyCode>(settings.currency);
   const [defaultRatePerGraft, setDefaultRatePerGraft] = useState(String(settings.defaultRatePerGraft));
@@ -24,6 +38,17 @@ export function SettingsView({ settings, isAdmin, onSaveSettings }: SettingsView
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSuccess, setPwSuccess] = useState<string | null>(null);
+
+  const hasPasswordProvider = Boolean(
+    currentUser?.providerData?.some((p) => p.providerId === 'password')
+  );
 
   useEffect(() => {
     setClinicName(settings.clinicName);
@@ -73,11 +98,75 @@ export function SettingsView({ settings, isAdmin, onSaveSettings }: SettingsView
     }
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUser || !currentUser.email) return;
+    setPwError(null);
+    setPwSuccess(null);
+
+    if (newPassword.length < 6) {
+      setPwError('New password must be at least 6 characters.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwError('New passwords do not match.');
+      return;
+    }
+
+    setPwBusy(true);
+    try {
+      const cred = EmailAuthProvider.credential(currentUser.email, currentPassword);
+      await reauthenticateWithCredential(currentUser, cred);
+      await updatePassword(currentUser, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPwSuccess('Password updated successfully.');
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/wrong-password' || code === 'auth/invalid-credential') {
+        setPwError('Current password is incorrect.');
+      } else if (code === 'auth/weak-password') {
+        setPwError('Please choose a stronger password (at least 6 characters).');
+      } else {
+        setPwError('Could not update password right now. Please try again.');
+      }
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  const handleSendResetEmail = async () => {
+    if (!currentUser?.email) return;
+    setPwError(null);
+    setPwSuccess(null);
+    setPwBusy(true);
+    try {
+      await sendPasswordResetEmail(auth, currentUser.email);
+      setPwSuccess(`Password link sent to ${currentUser.email}. Check your inbox.`);
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      if (code === 'auth/operation-not-allowed') {
+        setPwError('Enable Email/Password in Firebase Console → Authentication → Sign-in method first.');
+      } else {
+        setPwError('Could not send password email right now. Please try again.');
+      }
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl space-y-5">
       <form
         onSubmit={handleSubmit}
-        className="bg-white border border-[#E2E6EC] rounded-xl p-6 space-y-6"
+        className="bg-white border border-[#E2E6EC] rounded-xl p-5 sm:p-6 space-y-6"
       >
         <div className="pb-4 border-b border-[#EDF0F4]">
           <h2 className="font-display text-base font-semibold text-[#181E2E]">
@@ -215,6 +304,112 @@ export function SettingsView({ settings, isAdmin, onSaveSettings }: SettingsView
           </div>
         )}
       </form>
+
+      {/* Account Password Section */}
+      {currentUser?.email && (
+        <div className="bg-white border border-[#E2E6EC] rounded-xl p-5 sm:p-6 space-y-4">
+          <div className="pb-3 border-b border-[#EDF0F4] flex items-start gap-2.5">
+            <KeyRound className="w-4 h-4 text-[#232C8A] mt-0.5 shrink-0" />
+            <div>
+              <h2 className="font-display text-base font-semibold text-[#181E2E]">
+                Account Password
+              </h2>
+              <p className="text-xs text-[#586276] mt-0.5">
+                Signed in as <span className="font-mono">{currentUser.email}</span>. Update your
+                login password anytime.
+              </p>
+            </div>
+          </div>
+
+          {pwError && (
+            <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#F5C2C4] text-xs text-[#991B1B]">
+              {pwError}
+            </div>
+          )}
+          {pwSuccess && (
+            <div className="p-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-center gap-2">
+              <Check className="w-4 h-4 shrink-0" />
+              <span>{pwSuccess}</span>
+            </div>
+          )}
+
+          {hasPasswordProvider ? (
+            <form onSubmit={handleChangePassword} className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-[#334155] mb-1">
+                  Current Password
+                </label>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+                />
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    New Password
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="At least 6 characters"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Confirm New Password
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={6}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+                  />
+                </div>
+              </div>
+              <div className="pt-1 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={pwBusy}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#232C8A] hover:bg-[#1A226F] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>{pwBusy ? 'Updating...' : 'Change Password'}</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-[#525E76] max-w-md">
+                You are signed in with Google. Send yourself a link to set or reset a direct
+                password login for this account.
+              </p>
+              <button
+                type="button"
+                disabled={pwBusy}
+                onClick={handleSendResetEmail}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+                <span>{pwBusy ? 'Sending...' : 'Send Password Setup Email'}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

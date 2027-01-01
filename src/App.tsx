@@ -12,7 +12,7 @@ import {
   subMonths,
   subWeeks,
 } from 'date-fns';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -66,7 +66,6 @@ import {
   OperationType,
   auth,
   db,
-  googleProvider,
   handleFirestoreError,
   testConnection,
 } from './lib/firebase';
@@ -89,6 +88,7 @@ import { TeamAccessView } from './components/TeamAccessView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { TomorrowNotifications } from './components/TomorrowNotifications';
+import { LoginModal } from './components/LoginModal';
 
 interface ToastState {
   message: string;
@@ -253,7 +253,8 @@ function slotToCalendarEntry(slot: PublicSlot): Surgery {
 function ClinicApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [signingIn, setSigningIn] = useState(false);
+  const [authRefreshKey, setAuthRefreshKey] = useState(0);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
 
   const [roleLoading, setRoleLoading] = useState(false);
   const [myStaffRecord, setMyStaffRecord] = useState<StaffMember | null>(null);
@@ -341,9 +342,16 @@ function ClinicApp() {
   const isVerifiedBootstrappedAdmin =
     Boolean(user?.emailVerified) && userEmail === BOOTSTRAPPED_ADMIN_EMAIL;
 
-  // Resolve staff access for signed-in Gmail user
+  // Resolve staff access for signed-in verified user
   useEffect(() => {
     if (!authReady || !user || !userEmail) return;
+
+    if (!user.emailVerified) {
+      setMyStaffRecord(null);
+      setRoleLoading(false);
+      setAccessChecked(true);
+      return;
+    }
 
     let cancelled = false;
     setRoleLoading(true);
@@ -400,7 +408,7 @@ function ClinicApp() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user, userEmail, isVerifiedBootstrappedAdmin]);
+  }, [authReady, user, userEmail, isVerifiedBootstrappedAdmin, authRefreshKey]);
 
   const effectiveRole: StaffRole | null = isVerifiedBootstrappedAdmin
     ? 'admin'
@@ -753,19 +761,8 @@ function ClinicApp() {
     return Array.from(names);
   }, [effectiveSurgeons, calendarEntries]);
 
-  const handleSignIn = async () => {
-    setSigningIn(true);
-    try {
-      await signInWithPopup(auth, googleProvider);
-      showToast('Signed in successfully');
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : '';
-      if (!msg.includes('popup-closed-by-user')) {
-        showToast('Google sign-in was blocked. Please allow popups and retry.', 'warning');
-      }
-    } finally {
-      setSigningIn(false);
-    }
+  const handleSignIn = () => {
+    setLoginModalOpen(true);
   };
 
   const handleSignOut = async () => {
@@ -1308,24 +1305,12 @@ function ClinicApp() {
           {!isAuthorized ? (
             <button
               type="button"
-              disabled={signingIn || roleLoading}
+              disabled={roleLoading}
               onClick={handleSignIn}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1E2677] bg-white hover:bg-[#EEF1FC] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5" />
-              {signingIn ? (
-                <span>Signing in...</span>
-              ) : user ? (
-                <>
-                  <span className="sm:hidden">Switch</span>
-                  <span className="hidden sm:inline">Switch Gmail</span>
-                </>
-              ) : (
-                <>
-                  <span className="sm:hidden">Sign In</span>
-                  <span className="hidden sm:inline">Admin Sign In</span>
-                </>
-              )}
+              <span>{user && !user.emailVerified ? 'Verify Email' : 'Login'}</span>
             </button>
           ) : (
             <div ref={menuRef} className="relative">
@@ -1475,20 +1460,46 @@ function ClinicApp() {
         </div>
       </header>
 
-      {/* Subtle notice if someone signed in with an unauthorized Gmail account */}
+      {/* Subtle notice if someone signed in with an unverified or unauthorized account */}
       {authReady && accessChecked && user && !isAuthorized && (
-        <div className="bg-[#FEF2F2] border-b border-[#F5C2C4] px-4 py-2 text-xs text-[#991B1B] flex flex-wrap items-center justify-between gap-2">
+        <div
+          className={`border-b px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
+            !user.emailVerified
+              ? 'bg-[#EEF1FC] border-[#C8D1E8] text-[#1E2677]'
+              : 'bg-[#FEF2F2] border-[#F5C2C4] text-[#991B1B]'
+          }`}
+        >
           <span>
-            Signed in as <strong className="font-mono">{user.email}</strong> (not authorized for
-            patient details). Showing read-only visitor calendar slots.
+            {!user.emailVerified ? (
+              <>
+                Please verify <strong className="font-mono">{user.email}</strong> to unlock staff
+                editing.
+              </>
+            ) : (
+              <>
+                Signed in as <strong className="font-mono">{user.email}</strong> (not authorized for
+                patient details). Showing read-only visitor calendar slots.
+              </>
+            )}
           </span>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="font-semibold underline underline-offset-2 whitespace-nowrap"
-          >
-            Sign out
-          </button>
+          <div className="flex items-center gap-3">
+            {!user.emailVerified && (
+              <button
+                type="button"
+                onClick={() => setLoginModalOpen(true)}
+                className="font-semibold underline underline-offset-2 whitespace-nowrap"
+              >
+                Verify now
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="font-semibold underline underline-offset-2 whitespace-nowrap"
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       )}
 
@@ -1785,6 +1796,7 @@ function ClinicApp() {
           <SettingsView
             settings={settings}
             isAdmin={isAdmin}
+            currentUser={user}
             onSaveSettings={handleSaveSettings}
           />
         )}
@@ -1926,12 +1938,20 @@ function ClinicApp() {
                 }}
                 className="flex-1 px-3 py-2 text-xs font-medium text-white bg-[#232C8A] hover:bg-[#1A226F] rounded-lg"
               >
-                Admin Sign In
+                Staff Login
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <LoginModal
+        open={loginModalOpen}
+        currentUser={user}
+        onClose={() => setLoginModalOpen(false)}
+        onVerified={() => setAuthRefreshKey((k) => k + 1)}
+        onSuccess={(msg) => showToast(msg)}
+      />
 
       <OfflineBanner />
 
