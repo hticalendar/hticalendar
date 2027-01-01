@@ -33,6 +33,7 @@ import {
   ArrowLeft,
   BarChart3,
   Calendar,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
@@ -167,6 +168,8 @@ function ClinicApp() {
   const [calendarSurgeonFilter, setCalendarSurgeonFilter] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [doctorDropdownOpen, setDoctorDropdownOpen] = useState(false);
+  const doctorDropdownRef = useRef<HTMLDivElement>(null);
 
   const [publicSlots, setPublicSlots] = useState<PublicSlot[]>([]);
   const [surgeries, setSurgeries] = useState<Surgery[]>([]);
@@ -223,6 +226,28 @@ function ClinicApp() {
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, [menuOpen]);
+
+  useEffect(() => {
+    if (!doctorDropdownOpen) return;
+    const handleClick = (e: MouseEvent) => {
+      if (doctorDropdownRef.current && !doctorDropdownRef.current.contains(e.target as Node)) {
+        setDoctorDropdownOpen(false);
+        setLegendColorPickerId(null);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDoctorDropdownOpen(false);
+        setLegendColorPickerId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [doctorDropdownOpen]);
 
   // Auth listener
   useEffect(() => {
@@ -1517,96 +1542,9 @@ function ClinicApp() {
                   </span>
                 )}
 
-                {uniqueSurgeonNames.length > 0 && (
-                  <div className="relative flex-1 min-w-0 sm:flex-none">
-                    <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#0A2F7C] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <select
-                      value={calendarSurgeonFilter}
-                      onChange={(e) => setCalendarSurgeonFilter(e.target.value)}
-                      className="w-full sm:w-auto pl-7 pr-6 py-1.5 sm:py-2 text-[11px] sm:text-xs bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-full text-[#0C2046] font-bold shadow-[0_3px_12px_rgba(11,53,138,0.08)] focus:outline-none focus:border-[#0A2F7C] truncate sm:min-w-[160px]"
-                    >
-                      <option value="">All ({doctorCountsInRange.total})</option>
-                      {uniqueSurgeonNames.map((name) => {
-                        const count = doctorCountsInRange.map.get(name.trim().toLowerCase()) || 0;
-                        return (
-                          <option key={name} value={name}>
-                            {name} ({count})
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </div>
-                )}
-
-                <div
-                  className="inline-flex items-center p-0.5 sm:p-1 bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.08)] shrink-0"
-                  role="tablist"
-                  aria-label="Calendar view mode"
-                >
-                  {(['day', 'week', 'month'] as CalendarMode[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      role="tab"
-                      aria-selected={calendarMode === m}
-                      onClick={() => setCalendarMode(m)}
-                      className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs rounded-full capitalize transition-all whitespace-nowrap ${
-                        calendarMode === m
-                          ? 'bg-[#0A2F7C] text-white shadow-[0_3px_10px_rgba(11,53,138,0.28)] font-bold'
-                          : 'text-[#3B5580] hover:text-[#0A2F7C] font-semibold'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Prominent Total + Per-Doctor Surgery Summary Card (Month / Week / Day) */}
-            {effectiveSurgeons.some((s) => s.active) && (
-              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_6px_22px_rgba(11,53,138,0.09)] p-2 sm:p-3 space-y-1.5 sm:space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-stretch gap-1.5 sm:gap-2">
-                  {/* 1. TOTAL SURGERIES FIRST */}
-                  <button
-                    type="button"
-                    onClick={() => setCalendarSurgeonFilter('')}
-                    className={`lg:min-w-[170px] flex items-center justify-between gap-2.5 px-3 py-1.5 sm:py-2.5 rounded-xl text-left transition-all border shrink-0 ${
-                      !calendarSurgeonFilter
-                        ? 'bg-[#0A2F7C] text-white border-[#0A2F7C] shadow-[0_4px_12px_rgba(11,53,138,0.22)]'
-                        : 'bg-[#EEF5FE] text-[#0A2F7C] border-[#C5D8F2] hover:bg-[#DCEAFB]'
-                    }`}
-                    title="Click to show all doctors"
-                  >
-                    <div className="min-w-0 leading-tight">
-                      <div
-                        className={`text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wide ${
-                          !calendarSurgeonFilter ? 'text-white/85' : 'text-[#3C5682]'
-                        }`}
-                      >
-                        Total · {calendarMode === 'month' ? 'Month' : calendarMode === 'week' ? 'Week' : 'Day'}
-                      </div>
-                      <div
-                        className={`text-[11px] sm:text-xs font-semibold truncate mt-0.5 ${
-                          !calendarSurgeonFilter ? 'text-white' : 'text-[#0C2046]'
-                        }`}
-                      >
-                        {doctorCountsInRange.periodLabel}
-                      </div>
-                    </div>
-                    <span
-                      className={`inline-flex items-center justify-center min-w-[32px] sm:min-w-[38px] px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full font-mono tabular-nums text-sm sm:text-lg font-extrabold shrink-0 ${
-                        !calendarSurgeonFilter
-                          ? 'bg-white text-[#0A2F7C]'
-                          : 'bg-[#0A2F7C] text-white'
-                      }`}
-                    >
-                      {doctorCountsInRange.total}
-                    </span>
-                  </button>
-
-                  {/* 2. EACH DOCTOR'S COUNT */}
-                  {effectiveSurgeons
+                {/* Sleek Pill Doctor Dropdown matching Day / Week / Month Switcher */}
+                {effectiveSurgeons.some((s) => s.active) && (() => {
+                  const orderedSurgeons = effectiveSurgeons
                     .filter((s) => s.active)
                     .sort((a, b) => {
                       const order = [
@@ -1620,159 +1558,285 @@ function ClinicApp() {
                       if (ai !== -1) return -1;
                       if (bi !== -1) return 1;
                       return a.name.localeCompare(b.name);
-                    })
-                    .map((s) => {
-                      const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
-                      const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
-                      const isSelected = calendarSurgeonFilter === s.name;
-                      const pickerOpen = legendColorPickerId === s.id;
-                      return (
-                        <div
-                          key={s.id}
-                          className={`relative lg:flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-all ${
-                            isSelected
-                              ? 'bg-[#DCEAFB] border-[#0A2F7C] shadow-xs'
-                              : calendarSurgeonFilter
-                              ? 'bg-[#F8FAFE] border-[#E2ECF8] opacity-60 hover:opacity-100'
-                              : 'bg-[#F4F8FE] border-[#D6E4F7] hover:bg-[#EAF2FD]'
-                          }`}
-                        >
-                          <div className="inline-flex items-center gap-2 min-w-0">
-                            {canEdit ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLegendColorPickerId((prev) => (prev === s.id ? null : s.id))
-                                }
-                                className={`w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-white shadow-xs transition-transform hover:scale-110 ${palette.swatch}`}
-                                title={`Change color (${palette.label})`}
-                                aria-label={`Change color for ${s.name}`}
-                              />
-                            ) : (
-                              <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${palette.swatch}`} />
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
-                              }
-                              className="min-w-0 text-left leading-tight"
-                            >
-                              <div
-                                className={`text-xs truncate ${
-                                  isSelected
-                                    ? 'font-extrabold text-[#0A2F7C]'
-                                    : 'font-bold text-[#0C2046]'
-                                }`}
-                              >
-                                {s.name}
-                              </div>
-                              <div className="text-[10.5px] font-medium text-[#3C5682]">
-                                {count === 1 ? '1 surgery' : `${count} surgeries`}
-                              </div>
-                            </button>
-                          </div>
+                    });
+                  const selectedSurgeon = orderedSurgeons.find(
+                    (s) => s.name === calendarSurgeonFilter
+                  );
+                  const selectedPalette = selectedSurgeon
+                    ? SURGEON_COLORS[selectedSurgeon.colorKey] || SURGEON_COLORS.indigo
+                    : null;
+                  const activeCount = selectedSurgeon
+                    ? doctorCountsInRange.map.get(selectedSurgeon.name.trim().toLowerCase()) || 0
+                    : doctorCountsInRange.total;
+                  const shortBtnName = selectedSurgeon
+                    ? selectedSurgeon.name
+                    : `All Doctors`;
 
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
-                              }
-                              className={`inline-flex items-center justify-center min-w-[32px] px-2.5 py-1 rounded-full font-mono tabular-nums text-sm font-extrabold shrink-0 transition-colors ${
-                                count > 0
-                                  ? isSelected
-                                    ? 'bg-[#0A2F7C] text-white'
-                                    : 'bg-white text-[#0A2F7C] border border-[#BFD6F4]'
-                                  : 'bg-white/80 text-[#64748B] border border-[#DCE5F2]'
-                              }`}
-                              title={`${s.name}: ${count} ${count === 1 ? 'surgery' : 'surgeries'} in ${doctorCountsInRange.periodLabel}`}
-                            >
-                              {count}
-                            </button>
+                  return (
+                    <div ref={doctorDropdownRef} className="relative flex-1 min-w-0 sm:flex-none">
+                      <button
+                        type="button"
+                        onClick={() => setDoctorDropdownOpen((prev) => !prev)}
+                        aria-expanded={doctorDropdownOpen}
+                        aria-haspopup="listbox"
+                        className={`w-full sm:w-auto h-[34px] sm:h-[38px] inline-flex items-center justify-between gap-2 pl-2.5 pr-2.5 rounded-full bg-white/95 backdrop-blur-sm border shadow-[0_3px_12px_rgba(11,53,138,0.08)] transition-all ${
+                          doctorDropdownOpen
+                            ? 'border-[#0A2F7C] ring-2 ring-[#DCEAFB]'
+                            : 'border-[#C9DAF0] hover:border-[#0A2F7C]/60'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          {selectedPalette ? (
+                            <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${selectedPalette.swatch}`} />
+                          ) : (
+                            <Users className="w-3.5 h-3.5 text-[#0A2F7C] shrink-0" />
+                          )}
+                          <span className="text-[11px] sm:text-xs font-bold text-[#0C2046] truncate">
+                            {shortBtnName}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-[#DCEAFB] text-[#0A2F7C] font-mono tabular-nums text-[10.5px] font-extrabold leading-none">
+                            {activeCount}
+                          </span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-[#0A2F7C] transition-transform ${
+                              doctorDropdownOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </span>
+                      </button>
+
+                      {doctorDropdownOpen && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-40 bg-[#071A40]/20 sm:hidden"
+                            onClick={() => {
+                              setDoctorDropdownOpen(false);
+                              setLegendColorPickerId(null);
+                            }}
+                            aria-hidden="true"
+                          />
+                          <div className="fixed inset-x-3 top-28 sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 z-50 sm:w-[320px] bg-white/98 backdrop-blur-xl border border-[#C9DAF0] rounded-2xl shadow-[0_18px_46px_rgba(7,26,64,0.22)] p-2.5 space-y-1.5">
+                            {/* Total Row */}
                             <button
                               type="button"
                               onClick={() => {
-                                setStatsInitialDoctor(s.name);
-                                setDoctorStatsOpen(true);
+                                setCalendarSurgeonFilter('');
+                                setDoctorDropdownOpen(false);
                               }}
-                              className="w-7 h-7 inline-flex items-center justify-center rounded-full bg-white hover:bg-[#DCEAFB] text-[#0A2F7C] border border-[#BFD6F4] transition-colors shrink-0"
-                              title={`Full Monthly & Yearly Report for ${s.name}`}
-                              aria-label={`View full report for ${s.name}`}
+                              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-left transition-all border ${
+                                !calendarSurgeonFilter
+                                  ? 'bg-[#0A2F7C] text-white border-[#0A2F7C] shadow-xs'
+                                  : 'bg-[#EEF5FE] text-[#0A2F7C] border-[#C5D8F2] hover:bg-[#DCEAFB]'
+                              }`}
                             >
-                              <BarChart3 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                        {canEdit && pickerOpen && (
-                          <>
-                            <div
-                              className="fixed inset-0 z-40 bg-black/20 sm:hidden"
-                              onClick={() => setLegendColorPickerId(null)}
-                              aria-hidden="true"
-                            />
-                            <div className="fixed inset-x-4 bottom-6 z-50 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-52 bg-white border border-[#D2D9EC] rounded-xl p-3 sm:p-2.5 shadow-xl">
-                              <div className="flex items-center justify-between gap-2 mb-2">
-                                <span className="text-xs sm:text-[11px] font-semibold text-[#1E2677] truncate">
-                                  {s.name}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setLegendColorPickerId(null)}
-                                  className="p-0.5 text-[#738099] hover:text-[#181E2E]"
-                                  aria-label="Close color picker"
+                              <div className="min-w-0 leading-tight">
+                                <div
+                                  className={`text-[10px] font-bold uppercase tracking-wide ${
+                                    !calendarSurgeonFilter ? 'text-white/85' : 'text-[#3C5682]'
+                                  }`}
                                 >
-                                  <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                                </button>
+                                  All Doctors · {calendarMode === 'month' ? 'Month' : calendarMode === 'week' ? 'Week' : 'Day'}
+                                </div>
+                                <div
+                                  className={`text-xs font-bold mt-0.5 ${
+                                    !calendarSurgeonFilter ? 'text-white' : 'text-[#0C2046]'
+                                  }`}
+                                >
+                                  {doctorCountsInRange.periodLabel}
+                                </div>
                               </div>
-                              <div className="grid grid-cols-5 gap-2 sm:gap-1.5 justify-items-center">
-                                {SURGEON_COLOR_KEYS.map((ck) => {
-                                  const pal = SURGEON_COLORS[ck];
-                                  const active = s.colorKey === ck;
-                                  return (
-                                    <button
-                                      key={ck}
-                                      type="button"
-                                      title={pal.label}
-                                      aria-label={pal.label}
-                                      onClick={async () => {
-                                        setLegendColorPickerId(null);
-                                        await handleChangeSurgeonColor(s, ck);
-                                      }}
-                                      className={`w-9 h-9 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center border transition-transform hover:scale-105 ${
-                                        active ? 'border-[#1E2677] bg-[#EEF1FC]' : 'border-transparent hover:bg-[#F4F6FC]'
-                                      }`}
-                                    >
-                                      <span className={`w-5 h-5 rounded-md ${pal.swatch}`} />
-                                    </button>
-                                  );
-                                })}
-                              </div>
+                              <span
+                                className={`inline-flex items-center justify-center min-w-[30px] px-2 py-0.5 rounded-full font-mono tabular-nums text-sm font-extrabold shrink-0 ${
+                                  !calendarSurgeonFilter
+                                    ? 'bg-white text-[#0A2F7C]'
+                                    : 'bg-[#0A2F7C] text-white'
+                                }`}
+                              >
+                                {doctorCountsInRange.total}
+                              </span>
+                            </button>
+
+                            {/* Each Doctor with FULL Name */}
+                            <div className="space-y-1">
+                              {orderedSurgeons.map((s) => {
+                                const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
+                                const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
+                                const isSelected = calendarSurgeonFilter === s.name;
+                                const pickerOpen = legendColorPickerId === s.id;
+                                return (
+                                  <div
+                                    key={s.id}
+                                    className={`relative rounded-xl border transition-colors ${
+                                      isSelected
+                                        ? 'bg-[#DCEAFB] border-[#0A2F7C]'
+                                        : 'bg-[#F6FAFF] border-[#DCE7F6] hover:bg-[#EAF2FD]'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2 px-2.5 py-2">
+                                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                                        {canEdit ? (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setLegendColorPickerId((prev) =>
+                                                prev === s.id ? null : s.id
+                                              );
+                                            }}
+                                            className={`w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-white shadow-xs transition-transform hover:scale-110 ${palette.swatch}`}
+                                            title={`Change color (${palette.label})`}
+                                            aria-label={`Change color for ${s.name}`}
+                                          />
+                                        ) : (
+                                          <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${palette.swatch}`} />
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setCalendarSurgeonFilter((prev) =>
+                                              prev === s.name ? '' : s.name
+                                            );
+                                            setDoctorDropdownOpen(false);
+                                          }}
+                                          className="min-w-0 flex-1 text-left leading-tight"
+                                        >
+                                          <div
+                                            className={`text-xs whitespace-normal ${
+                                              isSelected
+                                                ? 'font-extrabold text-[#0A2F7C]'
+                                                : 'font-bold text-[#0C2046]'
+                                            }`}
+                                          >
+                                            {s.name}
+                                          </div>
+                                          <div className="text-[10.5px] font-medium text-[#3C5682]">
+                                            {count === 1 ? '1 surgery' : `${count} surgeries`}
+                                          </div>
+                                        </button>
+                                      </div>
+                                      <div className="flex items-center gap-1.5 shrink-0">
+                                        <span
+                                          className={`inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded-full font-mono tabular-nums text-xs font-extrabold ${
+                                            count > 0
+                                              ? isSelected
+                                                ? 'bg-[#0A2F7C] text-white'
+                                                : 'bg-white text-[#0A2F7C] border border-[#BFD6F4]'
+                                              : 'bg-white/80 text-[#64748B] border border-[#DCE5F2]'
+                                          }`}
+                                        >
+                                          {count}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setDoctorDropdownOpen(false);
+                                            setStatsInitialDoctor(s.name);
+                                            setDoctorStatsOpen(true);
+                                          }}
+                                          className="w-7 h-7 inline-flex items-center justify-center rounded-full bg-white hover:bg-[#DCEAFB] text-[#0A2F7C] border border-[#BFD6F4] shrink-0"
+                                          title={`Full Monthly & Yearly Report for ${s.name}`}
+                                          aria-label={`View full report for ${s.name}`}
+                                        >
+                                          <BarChart3 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {canEdit && pickerOpen && (
+                                      <div className="px-2.5 pb-2.5 pt-1 border-t border-[#DCE7F6]">
+                                        <div className="flex items-center justify-between mb-1.5">
+                                          <span className="text-[10.5px] font-bold text-[#0A2F7C]">
+                                            Choose Doctor Color
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => setLegendColorPickerId(null)}
+                                            className="p-0.5 text-[#5A7094] hover:text-[#0C2046]"
+                                            aria-label="Close color picker"
+                                          >
+                                            <X className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                        <div className="grid grid-cols-5 gap-1.5 justify-items-center">
+                                          {SURGEON_COLOR_KEYS.map((ck) => {
+                                            const pal = SURGEON_COLORS[ck];
+                                            const active = s.colorKey === ck;
+                                            return (
+                                              <button
+                                                key={ck}
+                                                type="button"
+                                                title={pal.label}
+                                                aria-label={pal.label}
+                                                onClick={async () => {
+                                                  setLegendColorPickerId(null);
+                                                  await handleChangeSurgeonColor(s, ck);
+                                                }}
+                                                className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-transform hover:scale-105 ${
+                                                  active
+                                                    ? 'border-[#0A2F7C] bg-[#DCEAFB]'
+                                                    : 'border-transparent hover:bg-[#EDF4FC]'
+                                                }`}
+                                              >
+                                                <span className={`w-5 h-5 rounded-md ${pal.swatch}`} />
+                                              </button>
+                                            );
+                                          })}
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
-                          </>
-                        )}
-                      </div>
-                      );
-                    })}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#E6EFFA]">
-                  <span className="text-[11px] font-medium text-[#3C5682]">
-                    Tap a doctor to filter · Tap chart icon for full history
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStatsInitialDoctor(calendarSurgeonFilter);
-                      setDoctorStatsOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-[#0A2F7C] bg-[#DCEAFB] hover:bg-[#CBE0FA] border border-[#BFD6F4] rounded-full transition-colors whitespace-nowrap"
-                  >
-                    <BarChart3 className="w-3.5 h-3.5" />
-                    <span>Doctor Report (Month / Year)</span>
-                  </button>
+
+                            <div className="pt-1.5 border-t border-[#E6EFFA]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDoctorDropdownOpen(false);
+                                  setStatsInitialDoctor(calendarSurgeonFilter);
+                                  setDoctorStatsOpen(true);
+                                }}
+                                className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-bold text-[#0A2F7C] bg-[#DCEAFB] hover:bg-[#CBE0FA] border border-[#BFD6F4] rounded-xl transition-colors"
+                              >
+                                <BarChart3 className="w-3.5 h-3.5" />
+                                <span>Doctor Report (Month / Year)</span>
+                              </button>
+                            </div>
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                <div
+                  className="h-[34px] sm:h-[38px] inline-flex items-center p-0.5 sm:p-1 bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.08)] shrink-0"
+                  role="tablist"
+                  aria-label="Calendar view mode"
+                >
+                  {(['day', 'week', 'month'] as CalendarMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      role="tab"
+                      aria-selected={calendarMode === m}
+                      onClick={() => setCalendarMode(m)}
+                      className={`h-full px-2.5 sm:px-3.5 text-[11px] sm:text-xs rounded-full capitalize transition-all whitespace-nowrap flex items-center ${
+                        calendarMode === m
+                          ? 'bg-[#0A2F7C] text-white shadow-[0_3px_10px_rgba(11,53,138,0.28)] font-bold'
+                          : 'text-[#3B5580] hover:text-[#0A2F7C] font-semibold'
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
                 </div>
               </div>
-            )}
+            </div>
 
             {dataLoading ? (
               <div className="bg-white border border-[#D2D9EC] rounded-xl p-14 text-center text-sm text-[#525E76]">
