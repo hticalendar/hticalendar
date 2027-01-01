@@ -1756,24 +1756,64 @@ function ClinicApp() {
               </div>
             </div>
 
-            {/* Floating White Doctor Legend Card with Period Count Badges & Color Picker */}
+            {/* Prominent Total + Per-Doctor Surgery Summary Card (Month / Week / Day) */}
             {effectiveSurgeons.some((s) => s.active) && (
-              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_4px_18px_rgba(11,53,138,0.08)] px-3 py-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#E6EFFA]">
-                  <span className="text-[11px] font-bold text-[#0A2F7C] truncate">
-                    {calendarMode === 'month'
-                      ? `Surgeries in ${doctorCountsInRange.periodLabel}`
-                      : calendarMode === 'week'
-                      ? `Surgeries (${doctorCountsInRange.periodLabel})`
-                      : `Surgeries on ${doctorCountsInRange.periodLabel}`}
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#DCEAFB] text-[#0A2F7C] font-mono tabular-nums text-[11px] font-extrabold shrink-0">
-                    Total: {doctorCountsInRange.total}
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:flex sm:flex-nowrap sm:items-center sm:justify-between gap-y-1.5 sm:divide-x sm:divide-[#E2ECF8]">
+              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_6px_22px_rgba(11,53,138,0.09)] p-2.5 sm:p-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-stretch gap-2">
+                  {/* 1. TOTAL SURGERIES FIRST */}
+                  <button
+                    type="button"
+                    onClick={() => setCalendarSurgeonFilter('')}
+                    className={`lg:min-w-[180px] flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition-all border shrink-0 ${
+                      !calendarSurgeonFilter
+                        ? 'bg-[#0A2F7C] text-white border-[#0A2F7C] shadow-[0_4px_12px_rgba(11,53,138,0.22)]'
+                        : 'bg-[#EEF5FE] text-[#0A2F7C] border-[#C5D8F2] hover:bg-[#DCEAFB]'
+                    }`}
+                    title="Click to show all doctors"
+                  >
+                    <div className="min-w-0 leading-tight">
+                      <div
+                        className={`text-[10.5px] font-bold uppercase tracking-wide ${
+                          !calendarSurgeonFilter ? 'text-white/85' : 'text-[#3C5682]'
+                        }`}
+                      >
+                        Total · {calendarMode === 'month' ? 'Month' : calendarMode === 'week' ? 'Week' : 'Day'}
+                      </div>
+                      <div
+                        className={`text-xs font-semibold truncate mt-0.5 ${
+                          !calendarSurgeonFilter ? 'text-white' : 'text-[#0C2046]'
+                        }`}
+                      >
+                        {doctorCountsInRange.periodLabel}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-full font-mono tabular-nums text-base sm:text-lg font-extrabold shrink-0 ${
+                        !calendarSurgeonFilter
+                          ? 'bg-white text-[#0A2F7C]'
+                          : 'bg-[#0A2F7C] text-white'
+                      }`}
+                    >
+                      {doctorCountsInRange.total}
+                    </span>
+                  </button>
+
+                  {/* 2. EACH DOCTOR'S COUNT */}
                   {effectiveSurgeons
                     .filter((s) => s.active)
+                    .sort((a, b) => {
+                      const order = [
+                        'dr. m humayun mohmand',
+                        'dr. shahrukh mohmand',
+                        'dr. zehra aslam',
+                      ];
+                      const ai = order.indexOf(a.name.trim().toLowerCase());
+                      const bi = order.indexOf(b.name.trim().toLowerCase());
+                      if (ai !== -1 && bi !== -1) return ai - bi;
+                      if (ai !== -1) return -1;
+                      if (bi !== -1) return 1;
+                      return a.name.localeCompare(b.name);
+                    })
                     .map((s) => {
                       const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
                       const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
@@ -1782,7 +1822,13 @@ function ClinicApp() {
                       return (
                         <div
                           key={s.id}
-                          className="relative sm:flex-1 min-w-0 inline-flex items-center justify-between sm:justify-center gap-2 px-1 sm:px-3 py-0.5"
+                          className={`relative lg:flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border transition-all ${
+                            isSelected
+                              ? 'bg-[#DCEAFB] border-[#0A2F7C] shadow-xs'
+                              : calendarSurgeonFilter
+                              ? 'bg-[#F8FAFE] border-[#E2ECF8] opacity-60 hover:opacity-100'
+                              : 'bg-[#F4F8FE] border-[#D6E4F7] hover:bg-[#EAF2FD]'
+                          }`}
                         >
                           <div className="inline-flex items-center gap-2 min-w-0">
                             {canEdit ? (
@@ -1796,24 +1842,27 @@ function ClinicApp() {
                                 aria-label={`Change color for ${s.name}`}
                               />
                             ) : (
-                              <span className={`w-3 h-3 rounded-full shrink-0 ${palette.swatch}`} />
+                              <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${palette.swatch}`} />
                             )}
                             <button
                               type="button"
                               onClick={() =>
                                 setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
                               }
-                              className={`inline-flex items-center gap-1.5 min-w-0 transition-opacity hover:text-[#0A2F7C] text-left ${
-                                calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
-                              }`}
+                              className="min-w-0 text-left leading-tight"
                             >
-                              <span
+                              <div
                                 className={`text-xs truncate ${
-                                  isSelected ? 'font-extrabold text-[#0A2F7C]' : 'font-semibold text-[#0C2046]'
+                                  isSelected
+                                    ? 'font-extrabold text-[#0A2F7C]'
+                                    : 'font-bold text-[#0C2046]'
                                 }`}
                               >
                                 {s.name}
-                              </span>
+                              </div>
+                              <div className="text-[10.5px] font-medium text-[#3C5682]">
+                                {count === 1 ? '1 surgery' : `${count} surgeries`}
+                              </div>
                             </button>
                           </div>
 
@@ -1822,12 +1871,12 @@ function ClinicApp() {
                             onClick={() =>
                               setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
                             }
-                            className={`inline-flex items-center justify-center min-w-[26px] px-2 py-0.5 rounded-full font-mono tabular-nums text-[11px] font-extrabold shrink-0 transition-colors ${
+                            className={`inline-flex items-center justify-center min-w-[32px] px-2.5 py-1 rounded-full font-mono tabular-nums text-sm font-extrabold shrink-0 transition-colors ${
                               count > 0
                                 ? isSelected
                                   ? 'bg-[#0A2F7C] text-white'
-                                  : 'bg-[#DCEAFB] text-[#0A2F7C] border border-[#BFD6F4]'
-                                : 'bg-[#F0F4FA] text-[#64748B] border border-[#DCE5F2]'
+                                  : 'bg-white text-[#0A2F7C] border border-[#BFD6F4]'
+                                : 'bg-white/80 text-[#64748B] border border-[#DCE5F2]'
                             }`}
                             title={`${s.name}: ${count} ${count === 1 ? 'surgery' : 'surgeries'} in ${doctorCountsInRange.periodLabel}`}
                           >
