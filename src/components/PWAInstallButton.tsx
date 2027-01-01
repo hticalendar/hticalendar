@@ -154,7 +154,11 @@ export function PWAInstallButton({
               </button>
             )}
 
-            <p className="mt-3 text-xs font-medium text-[#334155] bg-[#F4F6FC] border border-[#E2E7F5] rounded-lg px-3 py-2">
+            <p className="mt-3 text-[11px] text-[#525E76] leading-relaxed">
+              Optional — use HTI Calendar right in your browser anytime, or save a shortcut below.
+            </p>
+
+            <p className="mt-2.5 text-xs font-medium text-[#334155] bg-[#F4F6FC] border border-[#E2E7F5] rounded-lg px-3 py-2">
               {shortHint}
             </p>
 
@@ -189,7 +193,7 @@ export function OfflineBanner() {
   return (
     <div
       role="status"
-      className="fixed bottom-20 md:bottom-4 left-4 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#F59E0B] text-xs font-medium text-[#92400E] shadow-md"
+      className="fixed bottom-4 left-4 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#FEF3C7] border border-[#F59E0B] text-xs font-medium text-[#92400E] shadow-md"
     >
       <WifiOff className="w-3.5 h-3.5" />
       <span>Offline mode — showing saved calendar data</span>

@@ -89,8 +89,6 @@ import { TeamAccessView } from './components/TeamAccessView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { TomorrowNotifications } from './components/TomorrowNotifications';
-import { MobileBottomNav } from './components/MobileBottomNav';
-import { usePlatform } from './hooks/usePlatform';
 
 interface ToastState {
   message: string;
@@ -253,7 +251,6 @@ function slotToCalendarEntry(slot: PublicSlot): Surgery {
 }
 
 function ClinicApp() {
-  const platformInfo = usePlatform();
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -644,11 +641,6 @@ function ClinicApp() {
     );
     return [...mappedSlots, ...previewSlots];
   }, [isAuthorized, surgeries, publicSlots, demoDismissedState]);
-
-  const tomorrowCount = useMemo(() => {
-    const tomorrowStr = format(addDays(new Date(), 1), 'yyyy-MM-dd');
-    return calendarEntries.filter((s) => s.surgeryDate === tomorrowStr && s.status !== 'Cancelled').length;
-  }, [calendarEntries]);
 
   const handleCopyWebsiteLink = useCallback(async () => {
     const rawOrigin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -1251,8 +1243,19 @@ function ClinicApp() {
           </button>
         )}
 
-        {/* Right: Essential actions only */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        {/* Right: Essential website actions */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {isAuthorized && section === 'calendar' && (
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              className="md:hidden p-1.5 text-white bg-white/10 hover:bg-white/20 rounded-lg border border-white/20"
+              aria-label="Search patients"
+              title="Search name, phone ID, or Case ID"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+          )}
 
           <TomorrowNotifications
             entries={calendarEntries}
@@ -1278,8 +1281,9 @@ function ClinicApp() {
                   `HTI-Surgery-Calendar-${new Date().toISOString().slice(0, 10)}.xlsx`
                 )
               }
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#15803D] bg-white border border-transparent hover:bg-[#F0FDF4] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-medium text-[#15803D] bg-white border border-transparent hover:bg-[#F0FDF4] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
               title="Download full Excel sheet (.xlsx)"
+              aria-label="Export Excel"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Excel</span>
@@ -1290,10 +1294,12 @@ function ClinicApp() {
             <button
               type="button"
               onClick={() => handleOpenCreate()}
-              className="hidden md:inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#E31E24] hover:bg-[#C8191E] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 p-1.5 sm:px-3 sm:py-1.5 text-xs font-semibold text-white bg-[#E31E24] hover:bg-[#C8191E] rounded-lg transition-colors whitespace-nowrap"
+              aria-label="Add new surgery"
+              title="Add new surgery"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add</span>
+              <Plus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              <span className="hidden sm:inline">Add</span>
             </button>
           )}
 
@@ -1486,7 +1492,7 @@ function ClinicApp() {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col safe-x">
-      <main className="flex-1 p-3 sm:p-5 pb-24 md:pb-5 max-w-[1600px] w-full mx-auto space-y-3">
+      <main className="flex-1 p-3 sm:p-5 pb-8 max-w-[1600px] w-full mx-auto space-y-3">
         {section === 'calendar' && (
           <>
             {/* Compact Calendar Navigation Row */}
@@ -1624,7 +1630,7 @@ function ClinicApp() {
                               onClick={() => setLegendColorPickerId(null)}
                               aria-hidden="true"
                             />
-                            <div className="fixed inset-x-4 bottom-24 z-50 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-52 bg-white border border-[#D2D9EC] rounded-xl p-3 sm:p-2.5 shadow-xl">
+                            <div className="fixed inset-x-4 bottom-6 z-50 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-52 bg-white border border-[#D2D9EC] rounded-xl p-3 sm:p-2.5 shadow-xl">
                               <div className="flex items-center justify-between gap-2 mb-2">
                                 <span className="text-xs sm:text-[11px] font-semibold text-[#1E2677] truncate">
                                   {s.name}
@@ -1783,6 +1789,28 @@ function ClinicApp() {
       </main>
       </div>
 
+      {/* Clean Website Footer with Optional Download */}
+      <footer className="bg-white border-t border-[#D2D9EC] mt-auto safe-bottom safe-x">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#525E76]">
+          <div className="flex items-center gap-2">
+            <span className="font-display font-semibold text-[#1E2677]">HTI Surgery Calendar</span>
+            <span className="hidden sm:inline text-[#94A0B8]">·</span>
+            <span className="hidden sm:inline">Live clinic scheduling website</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyWebsiteLink}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              <span>Copy Link</span>
+            </button>
+            <PWAInstallButton />
+          </div>
+        </div>
+      </footer>
+
       {/* Authorized Add / Edit / Reschedule Drawer */}
       {isAuthorized && (
         <SurgeryModal
@@ -1903,28 +1931,11 @@ function ClinicApp() {
         </div>
       )}
 
-      <MobileBottomNav
-        platformInfo={platformInfo}
-        section={section}
-        isAuthorized={isAuthorized}
-        canEdit={canEdit}
-        tomorrowCount={tomorrowCount}
-        onOpenCalendar={() => setSection('calendar')}
-        onOpenSearch={() => setSearchOpen(true)}
-        onOpenAdd={() => handleOpenCreate()}
-        onOpenLedger={() => setSection('ledger')}
-        onOpenTomorrow={() => {
-          setSection('calendar');
-          setCurrentDate(addDays(new Date(), 1));
-          setCalendarMode('day');
-        }}
-      />
-
       <OfflineBanner />
 
       {toast && (
         <div
-          className={`fixed bottom-20 md:bottom-5 right-4 md:right-5 z-50 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-md ${
+          className={`fixed bottom-5 right-4 sm:right-5 z-50 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-md ${
             toast.tone === 'warning'
               ? 'bg-[#FEF2F2] border-[#F5C2C4] text-[#991B1B]'
               : 'bg-[#181E2E] border-[#181E2E] text-white'
