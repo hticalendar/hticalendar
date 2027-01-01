@@ -132,20 +132,22 @@ export function CalendarViews({
 
     return (
       <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
-        <div className="grid grid-cols-7 border-b border-[#D2D9EC] bg-[#E6EBF8]">
-          {WEEKDAY_HEADERS.map((label, idx) => (
-            <div
-              key={label}
-              className={`px-2 sm:px-3 py-2.5 text-xs font-semibold text-left ${
-                idx === 0 || idx === 6 ? 'text-[#A0212A]' : 'text-[#1E2677]'
-              }`}
-            >
-              {label}
+        <div className="overflow-x-auto">
+          <div className="min-w-[680px] sm:min-w-0">
+            <div className="grid grid-cols-7 border-b border-[#D2D9EC] bg-[#E6EBF8]">
+              {WEEKDAY_HEADERS.map((label, idx) => (
+                <div
+                  key={label}
+                  className={`px-2 sm:px-3 py-2.5 text-xs font-semibold text-left ${
+                    idx === 0 || idx === 6 ? 'text-[#A0212A]' : 'text-[#1E2677]'
+                  }`}
+                >
+                  {label}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
 
-        <div className="grid grid-cols-7 divide-x divide-y divide-[#E3E7F3]">
+            <div className="grid grid-cols-7 divide-x divide-y divide-[#E3E7F3]">
           {days.map((day) => {
             const dateStr = format(day, 'yyyy-MM-dd');
             const dayCases = surgeriesByDate.get(dateStr) || [];
@@ -292,6 +294,8 @@ export function CalendarViews({
               </div>
             );
           })}
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -477,15 +481,17 @@ export function CalendarViews({
   const totalDayGrafts = activeDayCases.reduce((sum, c) => sum + c.graftCount, 0);
   const conflictCount = activeDayCases.filter((c) => conflictMap.has(c.id)).length;
 
+  const hasThreeOrMoreLanes = positioned.some((p) => p.totalLanes >= 3);
+
   return (
     <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
-      <div className="px-4 py-3 border-b border-[#D2D9EC] bg-[#E6EBF8] flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3.5 sm:px-4 py-3 border-b border-[#D2D9EC] bg-[#E6EBF8] flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="font-display text-sm font-semibold text-[#1E2677]">
             Operating Timeline
           </h3>
           <p className="text-xs text-[#525E76]">
-            {canEdit ? 'Click any open hour to book, or click an appointment to edit' : 'Read-only daily time map'}
+            {canEdit ? 'Tap any open hour to book, or tap an appointment to edit' : 'Read-only daily time map'}
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs text-[#525E76]">
@@ -503,12 +509,18 @@ export function CalendarViews({
         </div>
       </div>
 
-      <div className="grid grid-cols-[68px_minmax(0,1fr)]" style={{ height: gridHeight }}>
+      <div className="overflow-x-auto">
+      <div
+        className={`grid grid-cols-[54px_minmax(0,1fr)] sm:grid-cols-[68px_minmax(0,1fr)] ${
+          hasThreeOrMoreLanes ? 'min-w-[560px] md:min-w-0' : ''
+        }`}
+        style={{ height: gridHeight }}
+      >
         <div className="relative bg-[#FAFBFC] border-r border-[#EDF0F4]">
           {hours.map((hour, idx) => (
             <div
               key={hour}
-              className="absolute left-0 right-0 pr-2.5 text-right font-mono tabular-nums text-[11px] text-[#7B8599]"
+              className="absolute left-0 right-0 pr-1.5 sm:pr-2.5 text-right font-mono tabular-nums text-[10px] sm:text-[11px] text-[#7B8599]"
               style={{ top: idx * HOUR_HEIGHT + 6 }}
             >
               {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
@@ -553,7 +565,7 @@ export function CalendarViews({
                 key={s.id}
                 type="button"
                 onClick={() => onOpenSurgery(s)}
-                className={`group absolute text-left rounded-lg border p-2.5 overflow-hidden z-10 transition-colors ${
+                className={`group absolute text-left rounded-lg border p-2 sm:p-2.5 overflow-hidden z-10 transition-colors ${
                   hasConflict
                     ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D] hover:bg-[#FDE4E4]'
                     : isCancelled
@@ -612,6 +624,7 @@ export function CalendarViews({
             );
           })}
         </div>
+      </div>
       </div>
     </div>
   );

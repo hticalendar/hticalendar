@@ -1232,7 +1232,8 @@ function ClinicApp() {
             >
               <BrandLogo className="w-8 h-8 border-transparent shadow-xs" />
               <span className="font-display text-sm sm:text-base font-bold text-white tracking-tight whitespace-nowrap">
-                HTI Calendar
+                <span className="sm:hidden">HTI</span>
+                <span className="hidden sm:inline">HTI Calendar</span>
               </span>
             </button>
           )}
@@ -1304,7 +1305,19 @@ function ClinicApp() {
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1E2677] bg-white hover:bg-[#EEF1FC] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>{signingIn ? 'Signing in...' : user ? 'Switch Gmail' : 'Admin Sign In'}</span>
+              {signingIn ? (
+                <span>Signing in...</span>
+              ) : user ? (
+                <>
+                  <span className="sm:hidden">Switch</span>
+                  <span className="hidden sm:inline">Switch Gmail</span>
+                </>
+              ) : (
+                <>
+                  <span className="sm:hidden">Sign In</span>
+                  <span className="hidden sm:inline">Admin Sign In</span>
+                </>
+              )}
             </button>
           ) : (
             <div ref={menuRef} className="relative">
@@ -1477,16 +1490,16 @@ function ClinicApp() {
         {section === 'calendar' && (
           <>
             {/* Compact Calendar Navigation Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-2.5">
+              <div className="flex items-center gap-2 min-w-0">
                 <button
                   type="button"
                   onClick={() => setCurrentDate(new Date())}
-                  className="px-2.5 py-1.5 text-xs font-medium text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] rounded-lg whitespace-nowrap transition-colors"
+                  className="px-2.5 py-1.5 text-xs font-medium text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] rounded-lg whitespace-nowrap shrink-0 transition-colors"
                 >
                   Today
                 </button>
-                <div className="inline-flex items-center bg-white border border-[#C8D1E8] rounded-lg overflow-hidden">
+                <div className="inline-flex items-center bg-white border border-[#C8D1E8] rounded-lg overflow-hidden shrink-0">
                   <button
                     type="button"
                     onClick={() => handleStepDate(-1)}
@@ -1504,14 +1517,14 @@ function ClinicApp() {
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
-                <h1 className="font-display text-sm sm:text-lg font-bold text-[#1E2677] ml-0.5 whitespace-nowrap">
+                <h1 className="font-display text-sm sm:text-lg font-bold text-[#1E2677] ml-0.5 truncate">
                   {dateRangeLabel}
                 </h1>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-between sm:justify-end gap-2">
                 {isVisitorMode && (
-                  <span className="hidden sm:inline-flex items-center gap-1 text-xs text-[#525E76] mr-1">
+                  <span className="hidden md:inline-flex items-center gap-1 text-xs text-[#525E76] mr-1 whitespace-nowrap">
                     <Lock className="w-3 h-3" />
                     <span>Visitor view (slots only)</span>
                   </span>
@@ -1521,7 +1534,7 @@ function ClinicApp() {
                   <select
                     value={calendarSurgeonFilter}
                     onChange={(e) => setCalendarSurgeonFilter(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs bg-white border border-[#C8D1E8] rounded-lg text-[#1E2677] font-medium focus:outline-none focus:border-[#232C8A] max-w-[185px]"
+                    className="flex-1 min-w-0 sm:flex-none px-2.5 py-1.5 text-xs bg-white border border-[#C8D1E8] rounded-lg text-[#1E2677] font-medium focus:outline-none focus:border-[#232C8A] sm:max-w-[185px]"
                   >
                     <option value="">All surgeons ({doctorCountsInRange.total})</option>
                     {uniqueSurgeonNames.map((name) => {
@@ -1536,7 +1549,7 @@ function ClinicApp() {
                 )}
 
                 <div
-                  className="inline-flex items-center p-0.5 bg-[#DCE2F4] rounded-lg"
+                  className="inline-flex items-center p-0.5 bg-[#DCE2F4] rounded-lg shrink-0"
                   role="tablist"
                   aria-label="Calendar view mode"
                 >
@@ -1605,44 +1618,51 @@ function ClinicApp() {
                         </button>
 
                         {canEdit && pickerOpen && (
-                          <div className="absolute left-0 top-full mt-2 z-40 bg-white border border-[#D2D9EC] rounded-xl p-2.5 shadow-xl w-52">
-                            <div className="flex items-center justify-between gap-2 mb-2">
-                              <span className="text-[11px] font-semibold text-[#1E2677] truncate">
-                                {s.name}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => setLegendColorPickerId(null)}
-                                className="p-0.5 text-[#738099] hover:text-[#181E2E]"
-                                aria-label="Close color picker"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
+                          <>
+                            <div
+                              className="fixed inset-0 z-40 bg-black/20 sm:hidden"
+                              onClick={() => setLegendColorPickerId(null)}
+                              aria-hidden="true"
+                            />
+                            <div className="fixed inset-x-4 bottom-24 z-50 sm:inset-x-auto sm:bottom-auto sm:absolute sm:left-0 sm:top-full sm:mt-2 sm:w-52 bg-white border border-[#D2D9EC] rounded-xl p-3 sm:p-2.5 shadow-xl">
+                              <div className="flex items-center justify-between gap-2 mb-2">
+                                <span className="text-xs sm:text-[11px] font-semibold text-[#1E2677] truncate">
+                                  {s.name}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setLegendColorPickerId(null)}
+                                  className="p-0.5 text-[#738099] hover:text-[#181E2E]"
+                                  aria-label="Close color picker"
+                                >
+                                  <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                                </button>
+                              </div>
+                              <div className="grid grid-cols-5 gap-2 sm:gap-1.5 justify-items-center">
+                                {SURGEON_COLOR_KEYS.map((ck) => {
+                                  const pal = SURGEON_COLORS[ck];
+                                  const active = s.colorKey === ck;
+                                  return (
+                                    <button
+                                      key={ck}
+                                      type="button"
+                                      title={pal.label}
+                                      aria-label={pal.label}
+                                      onClick={async () => {
+                                        setLegendColorPickerId(null);
+                                        await handleChangeSurgeonColor(s, ck);
+                                      }}
+                                      className={`w-9 h-9 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center border transition-transform hover:scale-105 ${
+                                        active ? 'border-[#1E2677] bg-[#EEF1FC]' : 'border-transparent hover:bg-[#F4F6FC]'
+                                      }`}
+                                    >
+                                      <span className={`w-5 h-5 rounded-md ${pal.swatch}`} />
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
-                            <div className="grid grid-cols-5 gap-1.5">
-                              {SURGEON_COLOR_KEYS.map((ck) => {
-                                const pal = SURGEON_COLORS[ck];
-                                const active = s.colorKey === ck;
-                                return (
-                                  <button
-                                    key={ck}
-                                    type="button"
-                                    title={pal.label}
-                                    aria-label={pal.label}
-                                    onClick={async () => {
-                                      setLegendColorPickerId(null);
-                                      await handleChangeSurgeonColor(s, ck);
-                                    }}
-                                    className={`w-8 h-8 rounded-lg flex items-center justify-center border transition-transform hover:scale-105 ${
-                                      active ? 'border-[#1E2677] bg-[#EEF1FC]' : 'border-transparent hover:bg-[#F4F6FC]'
-                                    }`}
-                                  >
-                                    <span className={`w-5 h-5 rounded-md ${pal.swatch}`} />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
+                          </>
                         )}
                       </div>
                     );
