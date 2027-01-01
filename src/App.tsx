@@ -1518,13 +1518,13 @@ function ClinicApp() {
 
                 {uniqueSurgeonNames.length > 0 && (
                   <div className="relative flex-1 min-w-0 sm:flex-none">
-                    <Users className="w-3.5 h-3.5 text-[#0B358A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Users className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#0A2F7C] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <select
                       value={calendarSurgeonFilter}
                       onChange={(e) => setCalendarSurgeonFilter(e.target.value)}
-                      className="w-full sm:w-auto pl-8 pr-7 py-2 text-xs bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-full text-[#10244D] font-semibold shadow-[0_4px_16px_rgba(11,53,138,0.07)] focus:outline-none focus:border-[#0B358A] sm:min-w-[185px]"
+                      className="w-full sm:w-auto pl-7 pr-6 py-1.5 sm:py-2 text-[11px] sm:text-xs bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-full text-[#0C2046] font-bold shadow-[0_3px_12px_rgba(11,53,138,0.08)] focus:outline-none focus:border-[#0A2F7C] truncate sm:min-w-[160px]"
                     >
-                      <option value="">All surgeons ({doctorCountsInRange.total})</option>
+                      <option value="">All ({doctorCountsInRange.total})</option>
                       {uniqueSurgeonNames.map((name) => {
                         const count = doctorCountsInRange.map.get(name.trim().toLowerCase()) || 0;
                         return (
@@ -1538,7 +1538,7 @@ function ClinicApp() {
                 )}
 
                 <div
-                  className="inline-flex items-center p-1 bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-full shadow-[0_4px_16px_rgba(11,53,138,0.07)] shrink-0"
+                  className="inline-flex items-center p-0.5 sm:p-1 bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.08)] shrink-0"
                   role="tablist"
                   aria-label="Calendar view mode"
                 >
@@ -1549,10 +1549,10 @@ function ClinicApp() {
                       role="tab"
                       aria-selected={calendarMode === m}
                       onClick={() => setCalendarMode(m)}
-                      className={`px-3 sm:px-3.5 py-1.5 text-xs rounded-full capitalize transition-all whitespace-nowrap ${
+                      className={`px-2.5 sm:px-3.5 py-1 sm:py-1.5 text-[11px] sm:text-xs rounded-full capitalize transition-all whitespace-nowrap ${
                         calendarMode === m
-                          ? 'bg-[#0B358A] text-white shadow-[0_3px_10px_rgba(11,53,138,0.28)] font-semibold'
-                          : 'text-[#3B5580] hover:text-[#0B358A] font-medium'
+                          ? 'bg-[#0A2F7C] text-white shadow-[0_3px_10px_rgba(11,53,138,0.28)] font-bold'
+                          : 'text-[#3B5580] hover:text-[#0A2F7C] font-semibold'
                       }`}
                     >
                       {m}
@@ -1564,13 +1564,13 @@ function ClinicApp() {
 
             {/* Prominent Total + Per-Doctor Surgery Summary Card (Month / Week / Day) */}
             {effectiveSurgeons.some((s) => s.active) && (
-              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_6px_22px_rgba(11,53,138,0.09)] p-2.5 sm:p-3 space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-stretch gap-2">
+              <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_6px_22px_rgba(11,53,138,0.09)] p-2 sm:p-3 space-y-1.5 sm:space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:items-stretch gap-1.5 sm:gap-2">
                   {/* 1. TOTAL SURGERIES FIRST */}
                   <button
                     type="button"
                     onClick={() => setCalendarSurgeonFilter('')}
-                    className={`lg:min-w-[180px] flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-left transition-all border shrink-0 ${
+                    className={`lg:min-w-[170px] flex items-center justify-between gap-2.5 px-3 py-1.5 sm:py-2.5 rounded-xl text-left transition-all border shrink-0 ${
                       !calendarSurgeonFilter
                         ? 'bg-[#0A2F7C] text-white border-[#0A2F7C] shadow-[0_4px_12px_rgba(11,53,138,0.22)]'
                         : 'bg-[#EEF5FE] text-[#0A2F7C] border-[#C5D8F2] hover:bg-[#DCEAFB]'
@@ -1579,14 +1579,14 @@ function ClinicApp() {
                   >
                     <div className="min-w-0 leading-tight">
                       <div
-                        className={`text-[10.5px] font-bold uppercase tracking-wide ${
+                        className={`text-[10px] sm:text-[10.5px] font-bold uppercase tracking-wide ${
                           !calendarSurgeonFilter ? 'text-white/85' : 'text-[#3C5682]'
                         }`}
                       >
                         Total · {calendarMode === 'month' ? 'Month' : calendarMode === 'week' ? 'Week' : 'Day'}
                       </div>
                       <div
-                        className={`text-xs font-semibold truncate mt-0.5 ${
+                        className={`text-[11px] sm:text-xs font-semibold truncate mt-0.5 ${
                           !calendarSurgeonFilter ? 'text-white' : 'text-[#0C2046]'
                         }`}
                       >
@@ -1594,7 +1594,7 @@ function ClinicApp() {
                       </div>
                     </div>
                     <span
-                      className={`inline-flex items-center justify-center min-w-[38px] px-2.5 py-1 rounded-full font-mono tabular-nums text-base sm:text-lg font-extrabold shrink-0 ${
+                      className={`inline-flex items-center justify-center min-w-[32px] sm:min-w-[38px] px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full font-mono tabular-nums text-sm sm:text-lg font-extrabold shrink-0 ${
                         !calendarSurgeonFilter
                           ? 'bg-white text-[#0A2F7C]'
                           : 'bg-[#0A2F7C] text-white'

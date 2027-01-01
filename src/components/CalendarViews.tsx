@@ -10,7 +10,7 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns';
-import { AlertTriangle, CalendarDays, Clock, Pencil, Plus } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Clock, Pencil, Plus, X } from 'lucide-react';
 import {
   SURGEON_COLORS,
   type CalendarMode,
@@ -78,6 +78,28 @@ function formatSplitSummary(surgery: Surgery): string {
     .join(' · ');
 }
 
+function tinySurgeryLabel(surgery: Surgery, visitorMode: boolean): string {
+  if (!visitorMode && surgery.patientName && surgery.patientName !== 'Booked Slot') {
+    const first = surgery.patientName.trim().split(/\s+/)[0];
+    if (first) return first.slice(0, 8);
+  }
+  const proc = (surgery.procedureType || '').toLowerCase();
+  if (proc.includes('hybrid')) return 'Hybrid';
+  if (proc.includes('fut + fue')) return 'FUT+FUE';
+  if (proc.includes('fut + chin')) return 'FUT+Chn';
+  if (proc.includes('head + chin + chest')) return 'FUE 3x';
+  if (proc.includes('head + chin')) return 'FUE+Chn';
+  if (proc.includes('head + chest')) return 'FUE+Chs';
+  if (proc.includes('beard')) return 'Beard';
+  if (proc.includes('mustache')) return 'Must.';
+  if (proc.includes('chin')) return 'Chin';
+  if (proc.includes('chest')) return 'Chest';
+  if (proc.includes('scar')) return 'Scar';
+  if (proc.startsWith('fut')) return 'FUT';
+  if (proc.startsWith('fue')) return 'FUE';
+  return (surgery.procedureOther || surgery.procedureType || 'Case').slice(0, 7);
+}
+
 export function CalendarViews({
   mode,
   currentDate,
@@ -96,6 +118,7 @@ export function CalendarViews({
 }: CalendarViewsProps) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
+  const [mobilePopupDateStr, setMobilePopupDateStr] = useState<string | null>(null);
 
   const surgeriesByDate = useMemo(() => {
     const map = new Map<string, Surgery[]>();
@@ -187,8 +210,11 @@ export function CalendarViews({
                   <button
                     key={dateStr}
                     type="button"
-                    onClick={() => onSelectDate(day)}
-                    className={`min-h-[54px] p-1 flex flex-col items-center justify-start gap-1 transition-colors ${
+                    onClick={() => {
+                      onSelectDate(day);
+                      setMobilePopupDateStr(dateStr);
+                    }}
+                    className={`min-h-[68px] p-[3px] flex flex-col items-stretch justify-start gap-[2px] min-w-0 overflow-hidden transition-colors ${
                       selected
                         ? 'bg-[#DCEAFB] ring-2 ring-inset ring-[#0A2F7C]'
                         : today
@@ -198,36 +224,43 @@ export function CalendarViews({
                         : 'bg-white active:bg-[#E8F1FC]'
                     }`}
                   >
-                    <span
-                      className={`inline-flex items-center justify-center w-6 h-6 rounded-full font-mono tabular-nums text-[11px] font-bold ${
-                        today
-                          ? 'bg-[#0A2F7C] text-white'
-                          : selected
-                          ? 'text-[#0A2F7C]'
-                          : inMonth
-                          ? 'text-[#0C2046]'
-                          : 'text-[#8FA3C2]'
-                      }`}
-                    >
-                      {format(day, 'd')}
-                    </span>
+                    <div className="flex items-center justify-center">
+                      <span
+                        className={`inline-flex items-center justify-center w-5 h-5 rounded-full font-mono tabular-nums text-[10.5px] font-extrabold leading-none ${
+                          today
+                            ? 'bg-[#0A2F7C] text-white'
+                            : selected
+                            ? 'text-[#0A2F7C]'
+                            : inMonth
+                            ? 'text-[#0C2046]'
+                            : 'text-[#8FA3C2]'
+                        }`}
+                      >
+                        {format(day, 'd')}
+                      </span>
+                    </div>
 
                     {activeCases.length > 0 && (
-                      <div className="flex flex-wrap items-center justify-center gap-0.5 max-w-full">
+                      <div className="flex flex-col gap-[2px] w-full min-w-0">
                         {activeCases.slice(0, 3).map((c) => {
                           const pal = getAppointmentPalette(c, surgeons);
+                          const isConf = conflictMap.has(c.id);
                           return (
                             <span
                               key={c.id}
-                              className={`w-2 h-2 rounded-full ${
-                                conflictMap.has(c.id) ? 'bg-[#DC2626]' : pal.swatch
+                              className={`w-full px-[3px] py-[1px] rounded-[4px] border text-[7.5px] font-extrabold leading-[1.15] truncate text-left ${
+                                isConf
+                                  ? 'bg-[#FEE2E2] border-[#FCA5A5] text-[#991B1B]'
+                                  : `${pal.bg} ${pal.border} ${pal.text}`
                               }`}
-                            />
+                            >
+                              {tinySurgeryLabel(c, visitorMode)}
+                            </span>
                           );
                         })}
                         {activeCases.length > 3 && (
-                          <span className="text-[8px] font-mono font-bold text-[#0A2F7C] leading-none">
-                            +{activeCases.length - 3}
+                          <span className="text-[7.5px] font-mono font-extrabold text-[#0A2F7C] leading-none text-center">
+                            +{activeCases.length - 3} more
                           </span>
                         )}
                       </div>
@@ -240,6 +273,164 @@ export function CalendarViews({
               })}
             </div>
           </div>
+
+          {/* Centered Popup Modal when tapping any date cell in Mobile Month View */}
+          {mobilePopupDateStr && (() => {
+            const popupDate = new Date(`${mobilePopupDateStr}T12:00:00`);
+            const popupCases = surgeriesByDate.get(mobilePopupDateStr) || [];
+            return (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#071A40]/55 backdrop-blur-xs"
+                role="dialog"
+                aria-modal="true"
+                aria-label={`Surgeries on ${format(popupDate, 'MMM d, yyyy')}`}
+                onClick={() => setMobilePopupDateStr(null)}
+              >
+                <div
+                  className="w-full max-w-md max-h-[82vh] bg-white rounded-3xl border border-[#C9DAF0] shadow-[0_22px_54px_rgba(7,26,64,0.32)] flex flex-col overflow-hidden"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="px-4 py-3.5 bg-gradient-to-r from-[#0A2F7C] via-[#1242A3] to-[#0A2F7C] text-white flex items-center justify-between gap-2 shrink-0">
+                    <div className="min-w-0">
+                      <h3 className="font-display text-sm font-extrabold leading-tight truncate">
+                        {format(popupDate, 'EEEE, MMM d, yyyy')}
+                      </h3>
+                      <p className="text-[11px] text-white/85">
+                        {popupCases.length}{' '}
+                        {popupCases.length === 1 ? 'surgery' : 'surgeries'} scheduled
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePopupDateStr(null)}
+                      className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center shrink-0"
+                      aria-label="Close date popup"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto p-3 space-y-2 bg-[#F4F8FE]">
+                    {popupCases.length === 0 ? (
+                      <div className="py-8 px-4 text-center space-y-3">
+                        <p className="text-xs font-semibold text-[#3C5682]">
+                          No surgeries scheduled on this date.
+                        </p>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const dStr = mobilePopupDateStr;
+                              setMobilePopupDateStr(null);
+                              onCreateAt(dStr);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0A2F7C] rounded-full shadow-xs"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add Surgery</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      popupCases.map((s) => {
+                        const palette = getAppointmentPalette(s, surgeons);
+                        const hasConf = conflictMap.has(s.id);
+                        const isCancelled = s.status === 'Cancelled';
+                        const splitText = formatSplitSummary(s);
+                        return (
+                          <div
+                            key={s.id}
+                            onClick={() => {
+                              setMobilePopupDateStr(null);
+                              onOpenSurgery(s);
+                            }}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                setMobilePopupDateStr(null);
+                                onOpenSurgery(s);
+                              }
+                            }}
+                            className={`rounded-2xl border p-3 flex items-start justify-between gap-2.5 cursor-pointer shadow-xs ${
+                              hasConf
+                                ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D]'
+                                : isCancelled
+                                ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
+                                : `${palette.bg} ${palette.border} ${palette.text}`
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums font-bold">
+                                <span>{formatTimeRange(s.startTime, s.durationMinutes)}</span>
+                                {!visitorMode && s.mrNumber && (
+                                  <span className="px-1.5 py-0.2 rounded-full bg-white/80 text-[#0A2F7C]">
+                                    MR {s.mrNumber}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-sm font-extrabold truncate">
+                                {visitorMode ? 'Booked Slot' : s.patientName}
+                              </div>
+                              <div className="text-xs font-semibold opacity-90 truncate">
+                                {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${s.surgeonName}`}
+                              </div>
+                              <div className="text-[10.5px] font-bold opacity-80">
+                                {s.status}
+                                {!visitorMode && s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''}
+                              </div>
+                            </div>
+                            {!visitorMode && canEdit && !isCancelled && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setMobilePopupDateStr(null);
+                                  onEditSurgery(s);
+                                }}
+                                className="p-2 rounded-full bg-white/90 text-[#0A2F7C] border border-[#C5D8F2] shrink-0"
+                                aria-label="Edit appointment"
+                                title="Edit appointment"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="px-4 py-3 bg-white border-t border-[#DCE7F6] flex items-center justify-between gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobilePopupDateStr(null);
+                        onSwitchToDay(popupDate);
+                      }}
+                      className="flex-1 py-2 text-xs font-bold text-[#0A2F7C] bg-[#DCEAFB] hover:bg-[#CBE0FA] border border-[#BFD6F4] rounded-full"
+                    >
+                      Open Day View
+                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const dStr = mobilePopupDateStr;
+                          setMobilePopupDateStr(null);
+                          onCreateAt(dStr);
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1 py-2 text-xs font-bold text-white bg-[#0A2F7C] hover:bg-[#082563] rounded-full"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Surgery</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Selected Day Cases List right below Mobile Month Grid */}
           <div className="bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_6px_20px_rgba(11,53,138,0.08)]">
