@@ -17,7 +17,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'HTI Surgery Calendar',
           short_name: 'HTI Calendar',
-          description: 'Installable surgery scheduling calendar for clinic staff and visitors.',
+          description: 'Surgery scheduling calendar website for clinic staff and visitors.',
           theme_color: '#1E2677',
           background_color: '#ECEFF7',
           display: 'standalone',
