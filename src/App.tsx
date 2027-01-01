@@ -644,9 +644,11 @@ function ClinicApp() {
 
   const handleCopyWebsiteLink = useCallback(async () => {
     const rawOrigin = typeof window !== 'undefined' ? window.location.origin : '';
-    const url = rawOrigin.includes('//ais-dev-')
-      ? rawOrigin.replace('//ais-dev-', '//ais-pre-')
-      : rawOrigin || 'https://ais-pre-kwouxqfn7s6p4wycb7pen6-436401920894.asia-northeast1.run.app';
+    const liveUrl = 'https://hticalendar.vercel.app';
+    const url =
+      !rawOrigin || rawOrigin.includes('//ais-dev-') || rawOrigin.includes('//ais-pre-')
+        ? liveUrl
+        : rawOrigin;
     if (!url) return;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {

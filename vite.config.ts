@@ -11,6 +11,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
+        selfDestroying: true,
         registerType: 'autoUpdate',
         includeAssets: ['hti-icon.png', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
@@ -20,7 +21,7 @@ export default defineConfig(() => {
           description: 'Surgery scheduling calendar website for clinic staff and visitors.',
           theme_color: '#1E2677',
           background_color: '#ECEFF7',
-          display: 'standalone',
+          display: 'browser',
           orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',

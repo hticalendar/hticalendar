@@ -4,11 +4,11 @@ import { Check, Copy, Download, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 function getShareableUrl(): string {
-  const fallback = 'https://ais-pre-kwouxqfn7s6p4wycb7pen6-436401920894.asia-northeast1.run.app';
-  if (typeof window === 'undefined') return fallback;
+  const liveUrl = 'https://hticalendar.vercel.app';
+  if (typeof window === 'undefined') return liveUrl;
   const origin = window.location.origin;
-  if (origin.includes('//ais-dev-')) return origin.replace('//ais-dev-', '//ais-pre-');
-  return origin || fallback;
+  if (!origin || origin.includes('//ais-dev-') || origin.includes('//ais-pre-')) return liveUrl;
+  return origin;
 }
 
 export function PWAInstallButton({
@@ -24,8 +24,7 @@ export function PWAInstallButton({
   const [qrDataUrl, setQrDataUrl] = useState('');
 
   const shareUrl = getShareableUrl();
-  const isPreviewHost =
-    typeof window !== 'undefined' && window.location.hostname.startsWith('ais-dev-');
+  const isPreviewHost = false;
 
   useEffect(() => {
     if (!showCard || !shareUrl) return;
