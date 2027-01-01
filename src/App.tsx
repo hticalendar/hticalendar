@@ -90,6 +90,7 @@ import { CalendarViews } from './components/CalendarViews';
 import { SurgeryModal, type SurgeryFormPayload } from './components/SurgeryModal';
 import { SurgeryDetailsModal } from './components/SurgeryDetailsModal';
 import { DoctorStatsModal } from './components/DoctorStatsModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { PatientLookupModal } from './components/PatientLookupModal';
 import { ScheduleLedger } from './components/ScheduleLedger';
 import { SurgeonsView } from './components/SurgeonsView';
@@ -1850,7 +1851,7 @@ function ClinicApp() {
       </div>
 
       {/* Clean Airy Medical Website Footer with Optional Download */}
-      <footer className="relative z-10 bg-white/75 backdrop-blur-md border-t border-[#DCE7F6] mt-auto safe-bottom safe-x">
+      <footer className="relative z-10 bg-white/75 backdrop-blur-md border-t border-[#DCE7F6] mt-auto pb-24 md:pb-0 safe-bottom safe-x">
         <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#4C6288]">
           <div className="flex items-center gap-2">
             <span className="font-display font-bold text-[#0B358A]">HTI Surgery Calendar</span>
@@ -1949,11 +1950,44 @@ function ClinicApp() {
         onSuccess={(msg) => showToast(msg)}
       />
 
+      <MobileBottomNav
+        section={section}
+        calendarMode={calendarMode}
+        isAuthorized={isAuthorized}
+        isAdmin={isAdmin}
+        canEdit={canEdit}
+        hasSurgeries={surgeries.length > 0}
+        userEmail={userEmail}
+        userDisplayName={myStaffRecord?.name || user?.displayName || undefined}
+        roleLabel={effectiveRole || undefined}
+        onSelectSection={setSection}
+        onSelectCalendarMode={setCalendarMode}
+        onJumpToday={() => {
+          setCurrentDate(new Date());
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenSearch={() => setSearchOpen(true)}
+        onOpenAdd={() => handleOpenCreate()}
+        onOpenReports={() => {
+          setStatsInitialDoctor(calendarSurgeonFilter);
+          setDoctorStatsOpen(true);
+        }}
+        onOpenLogin={handleSignIn}
+        onExportExcel={() =>
+          exportSurgeriesExcel(
+            surgeries,
+            `HTI-Surgery-Calendar-${new Date().toISOString().slice(0, 10)}.xlsx`
+          )
+        }
+        onCopyLink={handleCopyWebsiteLink}
+        onSignOut={handleSignOut}
+      />
+
       <OfflineBanner />
 
       {toast && (
         <div
-          className={`fixed bottom-5 right-4 sm:right-5 z-50 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-md ${
+          className={`fixed bottom-24 md:bottom-5 right-4 sm:right-5 z-50 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-md ${
             toast.tone === 'warning'
               ? 'bg-[#FEF2F2] border-[#F5C2C4] text-[#991B1B]'
               : 'bg-[#181E2E] border-[#181E2E] text-white'
