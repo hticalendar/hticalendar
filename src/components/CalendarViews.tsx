@@ -10,7 +10,7 @@ import {
   startOfMonth,
   startOfWeek,
 } from 'date-fns';
-import { AlertTriangle, Pencil, Plus } from 'lucide-react';
+import { AlertTriangle, CalendarDays, Clock, Pencil, Plus } from 'lucide-react';
 import {
   SURGEON_COLORS,
   type CalendarMode,
@@ -131,15 +131,15 @@ export function CalendarViews({
     }
 
     return (
-      <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
+      <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.08)]">
         <div className="overflow-x-auto">
           <div className="min-w-[680px] sm:min-w-0">
-            <div className="grid grid-cols-7 border-b border-[#D2D9EC] bg-[#E6EBF8]">
+            <div className="grid grid-cols-7 border-b border-[#DCE7F6] bg-[#EDF4FC]">
               {WEEKDAY_HEADERS.map((label, idx) => (
                 <div
                   key={label}
                   className={`px-2 sm:px-3 py-2.5 text-xs font-semibold text-left ${
-                    idx === 0 || idx === 6 ? 'text-[#A0212A]' : 'text-[#1E2677]'
+                    idx === 0 || idx === 6 ? 'text-[#B4232C]' : 'text-[#0B358A]'
                   }`}
                 >
                   {label}
@@ -147,7 +147,7 @@ export function CalendarViews({
               ))}
             </div>
 
-            <div className="grid grid-cols-7 divide-x divide-y divide-[#E3E7F3]">
+            <div className="grid grid-cols-7 divide-x divide-y divide-[#E8F0FA]">
           {days.map((day) => {
             const dateStr = format(day, 'yyyy-MM-dd');
             const dayCases = surgeriesByDate.get(dateStr) || [];
@@ -182,12 +182,12 @@ export function CalendarViews({
                   <button
                     type="button"
                     onClick={() => onSwitchToDay(day)}
-                    className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-md text-xs font-mono tabular-nums font-semibold transition-colors ${
+                    className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full text-xs font-mono tabular-nums font-semibold transition-colors ${
                       today
-                        ? 'bg-[#E31E24] text-white shadow-xs'
+                        ? 'bg-[#0B358A] text-white shadow-xs'
                         : inMonth
-                        ? 'text-[#1E2677] hover:bg-[#E5E9FA]'
-                        : 'text-[#94A0B8] hover:bg-[#E6EAF4]'
+                        ? 'text-[#10244D] hover:bg-[#E3EEFB]'
+                        : 'text-[#94A8C7] hover:bg-[#EDF4FC]'
                     }`}
                     title={`Open day view for ${format(day, 'MMM d, yyyy')}`}
                   >
@@ -313,12 +313,12 @@ export function CalendarViews({
     const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
     return (
-      <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
+      <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.08)]">
         <div className="overflow-x-auto">
           <div className="min-w-[820px]">
             {/* Sticky day header */}
-            <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-[#D2D9EC] bg-[#E6EBF8]">
-              <div className="p-2 text-[11px] font-mono text-[#525E76] flex items-end justify-center">
+            <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-[#DCE7F6] bg-[#EDF4FC]">
+              <div className="p-2 text-[11px] font-mono text-[#4C6288] flex items-end justify-center">
                 Time
               </div>
               {weekDays.map((day) => {
@@ -340,8 +340,8 @@ export function CalendarViews({
                     <div className="text-[11px] font-medium text-[#1E2677]">{format(day, 'EEE')}</div>
                     <div className="flex items-center justify-between gap-1 mt-0.5">
                       <span
-                        className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-md font-mono tabular-nums text-xs font-semibold ${
-                          today ? 'bg-[#E31E24] text-white' : 'text-[#181E2E]'
+                        className={`inline-flex items-center justify-center min-w-[26px] h-[26px] px-1.5 rounded-full font-mono tabular-nums text-xs font-semibold ${
+                          today ? 'bg-[#0B358A] text-white' : 'text-[#10244D]'
                         }`}
                       >
                         {format(day, 'd')}
@@ -534,24 +534,30 @@ export function CalendarViews({
     mobileColCount > 3 ? { minWidth: `${44 + mobileColCount * 108}px` } : undefined;
 
   return (
-    <div className="bg-white border border-[#D2D9EC] rounded-xl overflow-hidden shadow-xs">
-      <div className="px-3 sm:px-4 py-2.5 sm:py-3 border-b border-[#D2D9EC] bg-[#E6EBF8] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
-        <div className="min-w-0">
-          <h3 className="font-display text-sm font-semibold text-[#1E2677]">
-            Operating Timeline
-          </h3>
-          <p className="text-[11px] sm:text-xs text-[#525E76]">
-            {canEdit ? 'Tap any open hour to book, or tap a slot to edit' : 'Read-only daily time map'}
-          </p>
+    <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.08)]">
+      <div className="px-4 sm:px-5 py-3.5 border-b border-[#E3ECF8] bg-gradient-to-r from-[#F6FAFF] via-white to-[#F2F7FE] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-[#0B358A] text-white flex items-center justify-center shadow-[0_4px_12px_rgba(11,53,138,0.25)] shrink-0">
+            <Clock className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="font-display text-sm sm:text-base font-bold text-[#10244D] leading-tight">
+              Operating Timeline
+            </h3>
+            <p className="text-[11px] sm:text-xs text-[#4C6288] truncate">
+              {canEdit ? 'Tap any open hour to book, or tap a slot to edit' : 'Read-only daily time map'}
+            </p>
+          </div>
         </div>
-        <div className="flex items-center gap-2.5 text-[11px] sm:text-xs text-[#525E76] shrink-0">
-          <span className="font-mono tabular-nums font-medium text-[#1E2677] whitespace-nowrap">
+        <div className="flex items-center gap-2 shrink-0">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#E3EEFB] border border-[#CFE0F5] font-mono tabular-nums text-xs font-semibold text-[#0B358A] whitespace-nowrap">
+            <CalendarDays className="w-3.5 h-3.5 shrink-0" />
             {visitorMode
               ? `${activeDayCases.length} booked slot${activeDayCases.length === 1 ? '' : 's'}`
               : `${activeDayCases.length} case${activeDayCases.length === 1 ? '' : 's'} · ${totalDayGrafts.toLocaleString()} grafts`}
           </span>
           {conflictCount > 0 && (
-            <span className="inline-flex items-center gap-1 font-medium text-[#D92228] whitespace-nowrap">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FEF2F2] border border-[#F5C2C4] text-[11px] font-semibold text-[#D92228] whitespace-nowrap">
               <AlertTriangle className="w-3.5 h-3.5" />
               {conflictCount} overlap{conflictCount > 1 ? 's' : ''}
             </span>
@@ -564,10 +570,10 @@ export function CalendarViews({
         <div className="w-full" style={mobileWrapStyle}>
           {!useSingleColumnFallback && (
             <div
-              className="grid border-b border-[#D2D9EC] bg-[#F4F6FC]"
-              style={{ gridTemplateColumns: `44px repeat(${mobileColCount}, minmax(0, 1fr))` }}
+              className="grid border-b border-[#E3ECF8] bg-[#F3F8FE]"
+              style={{ gridTemplateColumns: `46px repeat(${mobileColCount}, minmax(0, 1fr))` }}
             >
-              <div className="px-1 py-2 text-[9px] font-mono text-[#738099] flex items-center justify-center border-r border-[#E3E7F3]">
+              <div className="px-1 py-2 text-[9px] font-mono font-semibold text-[#4C6288] flex items-center justify-center border-r border-[#E3ECF8]">
                 Time
               </div>
               {mobileDoctorCols.map((col, idx) => {
@@ -582,14 +588,14 @@ export function CalendarViews({
                   <div
                     key={col.key}
                     className={`px-1 py-2 flex items-center justify-center gap-1 min-w-0 ${
-                      idx > 0 ? 'border-l border-[#E3E7F3]' : ''
+                      idx > 0 ? 'border-l border-[#E3ECF8]' : ''
                     }`}
                   >
-                    <span className={`w-2 h-2 rounded-[2px] shrink-0 ${swatch}`} />
-                    <span className="text-[11px] font-semibold text-[#1E2677] truncate">
+                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${swatch}`} />
+                    <span className="text-[11px] font-semibold text-[#10244D] truncate">
                       {shortDoctorName(col.name)}
                     </span>
-                    <span className="text-[10px] font-mono tabular-nums text-[#525E76] shrink-0">
+                    <span className="text-[10px] font-mono tabular-nums text-[#4C6288] shrink-0">
                       ({activeCount})
                     </span>
                   </div>
@@ -602,16 +608,16 @@ export function CalendarViews({
             className="grid"
             style={{
               height: mobileGridHeight,
-              gridTemplateColumns: `44px repeat(${mobileColCount}, minmax(0, 1fr))`,
+              gridTemplateColumns: `46px repeat(${mobileColCount}, minmax(0, 1fr))`,
             }}
           >
-            {/* Compact single-line mobile hour labels */}
-            <div className="relative bg-[#FAFBFC] border-r border-[#E3E7F3]">
+            {/* Compact single-line mobile hour labels with soft icy-blue gutter */}
+            <div className="relative bg-[#EFF5FC] border-r border-[#E3ECF8]">
               {hours.map((hour, idx) => (
                 <div
                   key={hour}
-                  className="absolute left-0 right-0 pr-1 text-right font-mono tabular-nums text-[10px] text-[#64748B] whitespace-nowrap leading-none"
-                  style={{ top: idx * MOBILE_HOUR_HEIGHT + 5 }}
+                  className="absolute left-0 right-0 pr-1.5 text-right font-mono tabular-nums text-[10px] font-semibold text-[#142952] whitespace-nowrap leading-none"
+                  style={{ top: idx * MOBILE_HOUR_HEIGHT + 10 }}
                 >
                   {compactHourLabel(hour)}
                 </div>
@@ -627,14 +633,14 @@ export function CalendarViews({
                       if (!canEdit) return;
                       onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
                     }}
-                    className={`absolute left-0 right-0 border-t border-[#F1F3F6] px-2 ${
-                      canEdit ? 'active:bg-[#EEF1FC] cursor-pointer' : ''
-                    }`}
+                    className={`absolute left-0 right-0 border-t border-[#EAF1FA] px-2 ${
+                      idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
+                    } ${canEdit ? 'active:bg-[#E3EEFB] cursor-pointer' : ''}`}
                     style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
                   />
                 ))}
                 <div className="absolute inset-0 flex items-start justify-center pt-16 px-4 pointer-events-none">
-                  <span className="text-xs text-[#738099] text-center">
+                  <span className="text-xs text-[#6E82A4] text-center">
                     No appointments scheduled on this day.
                   </span>
                 </div>
@@ -645,7 +651,7 @@ export function CalendarViews({
                 return (
                   <div
                     key={col.key}
-                    className={`relative bg-white ${colIdx > 0 ? 'border-l border-[#E3E7F3]' : ''}`}
+                    className={`relative bg-white ${colIdx > 0 ? 'border-l border-[#E3ECF8]' : ''}`}
                   >
                     {hours.map((hour, idx) => (
                       <div
@@ -654,9 +660,9 @@ export function CalendarViews({
                           if (!canEdit) return;
                           onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
                         }}
-                        className={`absolute left-0 right-0 border-t border-[#F1F3F6] ${
-                          canEdit ? 'active:bg-[#EEF1FC] cursor-pointer' : ''
-                        }`}
+                        className={`absolute left-0 right-0 border-t border-[#EAF1FA] ${
+                          idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
+                        } ${canEdit ? 'active:bg-[#E3EEFB] cursor-pointer' : ''}`}
                         style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
                       />
                     ))}
@@ -730,13 +736,13 @@ export function CalendarViews({
 
       {/* DESKTOP / TABLET VIEW: Spacious full-width operating timeline */}
       <div className="hidden md:block">
-        <div className="grid grid-cols-[68px_minmax(0,1fr)]" style={{ height: gridHeight }}>
-          <div className="relative bg-[#FAFBFC] border-r border-[#EDF0F4]">
+        <div className="grid grid-cols-[84px_minmax(0,1fr)]" style={{ height: gridHeight }}>
+          <div className="relative bg-[#EFF5FC] border-r border-[#E3ECF8]">
             {hours.map((hour, idx) => (
               <div
                 key={hour}
-                className="absolute left-0 right-0 pr-2.5 text-right font-mono tabular-nums text-[11px] text-[#7B8599] whitespace-nowrap"
-                style={{ top: idx * HOUR_HEIGHT + 6 }}
+                className="absolute left-0 right-0 pr-3 text-right font-mono tabular-nums text-[12px] font-semibold text-[#142952] whitespace-nowrap"
+                style={{ top: idx * HOUR_HEIGHT + 10 }}
               >
                 {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
               </div>
@@ -751,13 +757,13 @@ export function CalendarViews({
                   if (!canEdit) return;
                   onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
                 }}
-                className={`absolute left-0 right-0 border-t border-[#F1F3F6] px-3 ${
-                  canEdit ? 'hover:bg-[#F6F7F9] cursor-pointer group' : ''
-                }`}
+                className={`absolute left-0 right-0 border-t border-[#EAF1FA] px-3 ${
+                  idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
+                } ${canEdit ? 'hover:bg-[#EDF4FC] cursor-pointer group' : ''}`}
                 style={{ top: idx * HOUR_HEIGHT, height: HOUR_HEIGHT }}
               >
                 {canEdit && (
-                  <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[#232C8A] font-medium pt-1 inline-block transition-opacity">
+                  <span className="opacity-0 group-hover:opacity-100 text-[11px] text-[#0B358A] font-semibold pt-1.5 inline-block transition-opacity">
                     + Book {formatTime12h(`${String(hour).padStart(2, '0')}:00`)}
                   </span>
                 )}

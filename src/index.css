@@ -5,22 +5,22 @@
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-brand: #232C8A;
-  --color-brand-hover: #1A226F;
-  --color-brand-soft: #E8ECFA;
-  --color-brand-border: #C4CDEC;
+  --color-brand: #0B358A;
+  --color-brand-hover: #08286B;
+  --color-brand-soft: #E3EEFB;
+  --color-brand-border: #C5D9F4;
 
   --color-accent-red: #E31E24;
   --color-accent-red-soft: #FDEEEF;
   --color-accent-red-border: #F4B9BC;
 
-  --color-canvas: #ECEFF7;
+  --color-canvas: #EEF4FC;
   --color-surface: #FFFFFF;
-  --color-line: #D5DCEF;
-  --color-line-subtle: #E6EAF4;
-  --color-ink: #181E2E;
-  --color-ink-muted: #525E76;
-  --color-ink-subtle: #738099;
+  --color-line: #DCE7F6;
+  --color-line-subtle: #E8F0FA;
+  --color-ink: #10244D;
+  --color-ink-muted: #4C6288;
+  --color-ink-subtle: #6E82A4;
 }
 
 html,
@@ -28,7 +28,8 @@ body,
 #root {
   min-height: 100%;
   font-family: var(--font-sans);
-  background-color: #ECEFF7;
+  background-color: #EEF4FC;
+  color: #10244D;
 }
 
 /* Hide visible scrollbars (up/down & side sliders) in both web and app views while keeping scrolling smooth */

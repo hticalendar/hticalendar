@@ -90,11 +90,11 @@ export function PWAInstallButton({
       <button
         type="button"
         onClick={handleClick}
-        className={`inline-flex items-center gap-1.5 rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+        className={`inline-flex items-center gap-1.5 rounded-full border transition-all whitespace-nowrap shrink-0 ${
           onDark
-            ? 'border-white/30 bg-white/15 text-white hover:bg-white/25'
-            : 'border-[#C8D1E8] bg-white text-[#1E2677] hover:bg-[#EEF1FC]'
-        } ${compact ? 'px-2.5 py-1.5 text-xs font-semibold' : 'px-3 py-2 text-xs font-semibold'}`}
+            ? 'border-[#DCE7F6] bg-white/95 text-[#0B358A] hover:bg-white shadow-[0_3px_12px_rgba(11,53,138,0.10)]'
+            : 'border-[#CFE0F5] bg-white text-[#0B358A] hover:bg-[#EDF4FC] shadow-[0_2px_10px_rgba(11,53,138,0.06)]'
+        } ${compact ? 'h-9 px-2.5 sm:px-3.5 text-xs font-semibold' : 'px-3.5 py-2 text-xs font-semibold'}`}
         title="Download HTI Calendar"
       >
         <Download className="w-3.5 h-3.5" />

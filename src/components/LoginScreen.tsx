@@ -11,7 +11,7 @@ interface LoginScreenProps {
 
 export function BrandLogo({ className = 'w-10 h-10' }: { className?: string }) {
   return (
-    <div className={`${className} rounded-lg bg-white flex items-center justify-center overflow-hidden shrink-0`}>
+    <div className={`rounded-xl bg-white flex items-center justify-center overflow-hidden shrink-0 ${className}`}>
       <img
         src="/hti-icon.png"
         alt="HTI Clinic"

@@ -29,6 +29,7 @@ import {
 } from 'firebase/firestore';
 import {
   ArrowLeft,
+  Calendar,
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
@@ -43,8 +44,10 @@ import {
   ShieldCheck,
   Table2,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
+import medicalHeroBg from './assets/images/hti_medical_hero_bg_1798793291945.jpg';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_CLINIC_DOCTORS,
@@ -89,6 +92,7 @@ import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { TomorrowNotifications } from './components/TomorrowNotifications';
 import { LoginModal } from './components/LoginModal';
+import { DateJumpPicker } from './components/DateJumpPicker';
 
 interface ToastState {
   message: string;
@@ -1200,32 +1204,61 @@ function ClinicApp() {
   }, [calendarMode, currentDate]);
 
   return (
-    <div className="min-h-screen bg-[#ECEFF7] flex flex-col">
-      {/* Compact HTI Navy Header with Crimson Logo Accent */}
-      <header className="sticky top-0 z-40 bg-[#1E2677] border-b-[3px] border-[#E31E24] shrink-0 shadow-sm safe-top safe-x">
-        <div className="h-14 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
-        {/* Left: Logo + Back/Title */}
+    <div className="min-h-screen relative flex flex-col bg-gradient-to-b from-[#EEF4FC] via-[#F2F7FD] to-[#E2EEFC] overflow-x-clip">
+      {/* Subtle full-bleed airy medical hero backdrop (matches desktop, web & mobile) */}
+      <div
+        className="pointer-events-none fixed inset-x-0 top-0 h-[260px] sm:h-[300px] z-0 overflow-hidden"
+        aria-hidden="true"
+      >
+        <img
+          src={medicalHeroBg}
+          alt=""
+          className="w-full h-full object-cover object-[78%_center] sm:object-right opacity-95"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#F4F8FE]/75 via-[#EFF5FD]/35 to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-b from-transparent via-[#EEF4FC]/70 to-[#EEF4FC]" />
+      </div>
+
+      {/* Subtle soft bottom medical wave accent */}
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 h-36 z-0 opacity-75"
+        aria-hidden="true"
+        style={{
+          background:
+            'radial-gradient(65% 90% at 15% 100%, rgba(146,191,245,0.42) 0%, transparent 72%), radial-gradient(60% 85% at 88% 100%, rgba(132,182,243,0.46) 0%, transparent 72%)',
+        }}
+      />
+
+      {/* Airy Frosted Medical Header */}
+      <header className="sticky top-0 z-40 shrink-0 safe-top safe-x bg-white/45 backdrop-blur-md border-b border-white/60 shadow-[0_2px_16px_rgba(11,53,138,0.05)]">
+        <div className="max-w-[1600px] mx-auto h-16 px-3 sm:px-5 flex items-center justify-between gap-2 sm:gap-4">
+        {/* Left: Rounded white logo badge + HTI title & subtitle */}
         <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           {section !== 'calendar' ? (
             <button
               type="button"
               onClick={() => setSection('calendar')}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-white/90 hover:text-white whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-semibold text-[#0B358A] bg-white/95 hover:bg-white border border-[#DCE7F6] rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.08)] whitespace-nowrap"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Calendar</span>
+              <span>Calendar</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setCurrentDate(new Date())}
-              className="flex items-center gap-2.5 min-w-0"
+              className="flex items-center gap-2.5 min-w-0 text-left group"
             >
-              <BrandLogo className="w-8 h-8 border-transparent shadow-xs" />
-              <span className="font-display text-sm sm:text-base font-bold text-white tracking-tight whitespace-nowrap">
-                <span className="sm:hidden">HTI</span>
-                <span className="hidden sm:inline">HTI Calendar</span>
-              </span>
+              <BrandLogo className="w-10 h-10 rounded-xl bg-white border border-white shadow-[0_4px_14px_rgba(11,53,138,0.12)]" />
+              <div className="min-w-0 leading-tight">
+                <div className="font-display text-base sm:text-lg font-extrabold text-[#0B358A] tracking-tight whitespace-nowrap">
+                  <span className="sm:hidden">HTI</span>
+                  <span className="hidden sm:inline">HTI Calendar</span>
+                </div>
+                <div className="text-[10px] sm:text-[11px] font-medium text-[#3B5998] whitespace-nowrap -mt-0.5">
+                  Healthcare. Together.
+                </div>
+              </div>
             </button>
           )}
         </div>
@@ -1235,20 +1268,20 @@ function ClinicApp() {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="hidden md:flex items-center gap-2 flex-1 max-w-sm px-3 py-1.5 text-xs text-white/85 bg-white/12 border border-white/20 hover:bg-white/20 rounded-lg transition-colors text-left"
+            className="hidden md:flex items-center gap-2 flex-1 max-w-sm px-4 py-2 text-xs text-[#4C6288] bg-white/92 border border-[#DCE7F6] hover:bg-white rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.07)] transition-all text-left"
           >
-            <Search className="w-3.5 h-3.5 text-white/75 shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#0B358A] shrink-0" />
             <span className="truncate">Search name, phone ID, or Case ID...</span>
           </button>
         )}
 
-        {/* Right: Essential website actions */}
-        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Right: Elevated white circular & pill website controls */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {isAuthorized && section === 'calendar' && (
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="md:hidden p-1.5 text-white bg-white/10 hover:bg-white/20 rounded-lg border border-white/20"
+              className="md:hidden w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/95 hover:bg-white text-[#0B358A] border border-[#DCE7F6] shadow-[0_3px_12px_rgba(11,53,138,0.10)]"
               aria-label="Search patients"
               title="Search name, phone ID, or Case ID"
             >
@@ -1280,7 +1313,7 @@ function ClinicApp() {
                   `HTI-Surgery-Calendar-${new Date().toISOString().slice(0, 10)}.xlsx`
                 )
               }
-              className="inline-flex items-center gap-1.5 p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-medium text-[#15803D] bg-white border border-transparent hover:bg-[#F0FDF4] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 h-9 w-9 sm:w-auto sm:px-3.5 text-xs font-semibold text-[#15803D] bg-white/95 hover:bg-white border border-[#D4EBD9] disabled:opacity-50 rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.08)] transition-all whitespace-nowrap"
               title="Download full Excel sheet (.xlsx)"
               aria-label="Export Excel"
             >
@@ -1293,7 +1326,7 @@ function ClinicApp() {
             <button
               type="button"
               onClick={() => setSection('team')}
-              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-white bg-white/10 hover:bg-white/20 border border-white/20 rounded-lg transition-colors whitespace-nowrap"
+              className="hidden lg:inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#0B358A] bg-white/95 hover:bg-white border border-[#DCE7F6] rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.08)] transition-all whitespace-nowrap"
               title="Add or remove Admins and staff"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -1305,7 +1338,7 @@ function ClinicApp() {
             <button
               type="button"
               onClick={() => handleOpenCreate()}
-              className="inline-flex items-center gap-1 p-1.5 sm:px-3 sm:py-1.5 text-xs font-semibold text-white bg-[#E31E24] hover:bg-[#C8191E] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1 h-9 w-9 sm:w-auto sm:px-4 text-xs font-semibold text-white bg-[#0B358A] hover:bg-[#08286B] rounded-full shadow-[0_4px_14px_rgba(11,53,138,0.28)] transition-all whitespace-nowrap"
               aria-label="Add new surgery"
               title="Add new surgery"
             >
@@ -1319,7 +1352,7 @@ function ClinicApp() {
               type="button"
               disabled={roleLoading}
               onClick={handleSignIn}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1E2677] bg-white hover:bg-[#EEF1FC] disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#0B358A] bg-white/95 hover:bg-white disabled:opacity-60 border border-[#DCE7F6] rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.10)] transition-all whitespace-nowrap"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>{user && !user.emailVerified ? 'Verify Email' : 'Login'}</span>
@@ -1329,7 +1362,7 @@ function ClinicApp() {
               <button
                 type="button"
                 onClick={() => setMenuOpen((o) => !o)}
-                className="p-1.5 text-white bg-white/10 hover:bg-white/20 rounded-lg border border-white/20"
+                className="w-9 h-9 inline-flex items-center justify-center text-[#0B358A] bg-white/95 hover:bg-white rounded-full border border-[#DCE7F6] shadow-[0_3px_12px_rgba(11,53,138,0.10)] transition-all"
                 aria-label="More options"
               >
                 <MoreVertical className="w-4 h-4" />
@@ -1516,71 +1549,88 @@ function ClinicApp() {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col safe-x">
-      <main className="flex-1 px-2.5 py-2.5 sm:p-5 pb-8 max-w-[1600px] w-full mx-auto space-y-2.5 sm:space-y-3">
+      <div className="relative z-10 flex-1 flex flex-col safe-x">
+      <main className="flex-1 px-3 py-3 sm:p-5 pb-8 max-w-[1600px] w-full mx-auto space-y-3">
         {section === 'calendar' && (
           <>
-            {/* Compact Calendar Navigation Row */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-2.5">
-              <div className="flex items-center gap-2 min-w-0">
+            {/* Unified Floating Date Pill + Surgeon Filter + View Mode Tabs */}
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+              {/* Floating white unified Date Navigation Pill */}
+              <div className="inline-flex items-center gap-1 p-1 bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-full shadow-[0_6px_22px_rgba(11,53,138,0.08)] max-w-full self-start">
                 <button
                   type="button"
                   onClick={() => setCurrentDate(new Date())}
-                  className="px-2.5 py-1.5 text-xs font-medium text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] rounded-lg whitespace-nowrap shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0B358A] hover:bg-[#EEF4FC] rounded-full whitespace-nowrap shrink-0 transition-colors"
                 >
-                  Today
+                  <Calendar className="w-3.5 h-3.5" />
+                  <span>Today</span>
                 </button>
-                <div className="inline-flex items-center bg-white border border-[#C8D1E8] rounded-lg overflow-hidden shrink-0">
+
+                <div className="inline-flex items-center gap-1 px-0.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleStepDate(-1)}
-                    className="p-1.5 text-[#525E76] hover:text-[#1E2677] hover:bg-[#EEF1FC] border-r border-[#DCE2F4]"
+                    className="w-7 h-7 inline-flex items-center justify-center rounded-full bg-[#F2F7FD] hover:bg-[#E1ECFA] text-[#0B358A] border border-[#DCE7F6] transition-colors"
                     aria-label="Previous"
                   >
-                    <ChevronLeft className="w-4 h-4" />
+                    <ChevronLeft className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => handleStepDate(1)}
-                    className="p-1.5 text-[#525E76] hover:text-[#1E2677] hover:bg-[#EEF1FC]"
+                    className="w-7 h-7 inline-flex items-center justify-center rounded-full bg-[#F2F7FD] hover:bg-[#E1ECFA] text-[#0B358A] border border-[#DCE7F6] transition-colors"
                     aria-label="Next"
                   >
-                    <ChevronRight className="w-4 h-4" />
+                    <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <h1 className="font-display text-sm sm:text-lg font-bold text-[#1E2677] ml-0.5 truncate">
-                  {dateRangeLabel}
-                </h1>
+
+                <div className="h-5 w-px bg-[#E3ECF8] shrink-0 hidden sm:block" />
+
+                <DateJumpPicker
+                  currentDate={currentDate}
+                  label={dateRangeLabel}
+                  entries={calendarEntries}
+                  mode={calendarMode}
+                  onSelectDate={(d) => setCurrentDate(d)}
+                  onSelectMonthMode={(monthDate) => {
+                    setCurrentDate(monthDate);
+                    setCalendarMode('month');
+                  }}
+                />
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-2">
+              <div className="flex items-center justify-between lg:justify-end gap-2">
                 {isVisitorMode && (
-                  <span className="hidden md:inline-flex items-center gap-1 text-xs text-[#525E76] mr-1 whitespace-nowrap">
-                    <Lock className="w-3 h-3" />
-                    <span>Visitor view (slots only)</span>
+                  <span className="hidden xl:inline-flex items-center gap-1 text-xs font-medium text-[#4C6288] mr-1 whitespace-nowrap">
+                    <Lock className="w-3 h-3 text-[#0B358A]" />
+                    <span>Visitor view</span>
                   </span>
                 )}
 
                 {uniqueSurgeonNames.length > 0 && (
-                  <select
-                    value={calendarSurgeonFilter}
-                    onChange={(e) => setCalendarSurgeonFilter(e.target.value)}
-                    className="flex-1 min-w-0 sm:flex-none px-2.5 py-1.5 text-xs bg-white border border-[#C8D1E8] rounded-lg text-[#1E2677] font-medium focus:outline-none focus:border-[#232C8A] sm:max-w-[185px]"
-                  >
-                    <option value="">All surgeons ({doctorCountsInRange.total})</option>
-                    {uniqueSurgeonNames.map((name) => {
-                      const count = doctorCountsInRange.map.get(name.trim().toLowerCase()) || 0;
-                      return (
-                        <option key={name} value={name}>
-                          {name} ({count})
-                        </option>
-                      );
-                    })}
-                  </select>
+                  <div className="relative flex-1 min-w-0 sm:flex-none">
+                    <Users className="w-3.5 h-3.5 text-[#0B358A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <select
+                      value={calendarSurgeonFilter}
+                      onChange={(e) => setCalendarSurgeonFilter(e.target.value)}
+                      className="w-full sm:w-auto pl-8 pr-7 py-2 text-xs bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-full text-[#10244D] font-semibold shadow-[0_4px_16px_rgba(11,53,138,0.07)] focus:outline-none focus:border-[#0B358A] sm:min-w-[185px]"
+                    >
+                      <option value="">All surgeons ({doctorCountsInRange.total})</option>
+                      {uniqueSurgeonNames.map((name) => {
+                        const count = doctorCountsInRange.map.get(name.trim().toLowerCase()) || 0;
+                        return (
+                          <option key={name} value={name}>
+                            {name} ({count})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
                 )}
 
                 <div
-                  className="inline-flex items-center p-0.5 bg-[#DCE2F4] rounded-lg shrink-0"
+                  className="inline-flex items-center p-1 bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-full shadow-[0_4px_16px_rgba(11,53,138,0.07)] shrink-0"
                   role="tablist"
                   aria-label="Calendar view mode"
                 >
@@ -1591,10 +1641,10 @@ function ClinicApp() {
                       role="tab"
                       aria-selected={calendarMode === m}
                       onClick={() => setCalendarMode(m)}
-                      className={`px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md capitalize transition-colors whitespace-nowrap ${
+                      className={`px-3 sm:px-3.5 py-1.5 text-xs rounded-full capitalize transition-all whitespace-nowrap ${
                         calendarMode === m
-                          ? 'bg-white text-[#1E2677] shadow-xs font-semibold'
-                          : 'text-[#525E76] hover:text-[#1E2677]'
+                          ? 'bg-[#0B358A] text-white shadow-[0_3px_10px_rgba(11,53,138,0.28)] font-semibold'
+                          : 'text-[#3B5580] hover:text-[#0B358A] font-medium'
                       }`}
                     >
                       {m}
@@ -1604,49 +1654,59 @@ function ClinicApp() {
               </div>
             </div>
 
-            {/* Clean Unboxed Doctor Color Legend with Appointment Counts & Color Picker for Admin/Editor */}
+            {/* Floating White Doctor Legend Card with Divider Lines & Color Picker */}
             {effectiveSurgeons.some((s) => s.active) && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 sm:gap-x-4 sm:gap-y-2 px-0.5 sm:px-1 text-[11px] sm:text-xs text-[#525E76]">
-                {effectiveSurgeons
-                  .filter((s) => s.active)
-                  .map((s) => {
-                    const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
-                    const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
-                    const isSelected = calendarSurgeonFilter === s.name;
-                    const pickerOpen = legendColorPickerId === s.id;
-                    return (
-                      <div key={s.id} className="relative inline-flex items-center gap-1.5 whitespace-nowrap">
-                        {canEdit ? (
+              <div className="bg-white/95 backdrop-blur-sm border border-[#E1EBF8] rounded-2xl shadow-[0_4px_18px_rgba(11,53,138,0.06)] px-2 sm:px-3 py-2">
+                <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-1.5 sm:divide-x sm:divide-[#E6EFFA]">
+                  {effectiveSurgeons
+                    .filter((s) => s.active)
+                    .map((s) => {
+                      const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
+                      const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
+                      const isSelected = calendarSurgeonFilter === s.name;
+                      const pickerOpen = legendColorPickerId === s.id;
+                      return (
+                        <div
+                          key={s.id}
+                          className="relative flex-1 min-w-[45%] sm:min-w-0 inline-flex items-center justify-start sm:justify-center gap-2 px-2 sm:px-3 py-0.5"
+                        >
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLegendColorPickerId((prev) => (prev === s.id ? null : s.id))
+                              }
+                              className={`w-3.5 h-3.5 rounded-full shrink-0 ring-2 ring-white shadow-xs transition-transform hover:scale-110 ${palette.swatch}`}
+                              title={`Change color (${palette.label})`}
+                              aria-label={`Change color for ${s.name}`}
+                            />
+                          ) : (
+                            <span className={`w-3 h-3 rounded-full shrink-0 ${palette.swatch}`} />
+                          )}
                           <button
                             type="button"
-                            onClick={() => setLegendColorPickerId((prev) => (prev === s.id ? null : s.id))}
-                            className={`w-3.5 h-3.5 rounded-[4px] shrink-0 transition-transform hover:scale-110 ${palette.swatch}`}
-                            title={`Change color (${palette.label})`}
-                            aria-label={`Change color for ${s.name}`}
-                          />
-                        ) : (
-                          <span className={`w-2.5 h-2.5 rounded-[3px] shrink-0 ${palette.swatch}`} />
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
-                          }
-                          className={`inline-flex items-center gap-1 transition-opacity hover:text-[#1E2677] whitespace-nowrap ${
-                            calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
-                          }`}
-                        >
-                          <span className={isSelected ? 'font-semibold text-[#1E2677]' : 'text-[#334155]'}>
-                            {s.name}{' '}
+                            onClick={() =>
+                              setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
+                            }
+                            className={`inline-flex items-center gap-1 transition-opacity hover:text-[#0B358A] text-left truncate ${
+                              calendarSurgeonFilter && !isSelected ? 'opacity-45' : 'opacity-100'
+                            }`}
+                          >
                             <span
-                              className={`font-mono tabular-nums font-semibold ${
-                                count > 0 ? 'text-[#1E2677]' : 'text-[#738099]'
+                              className={`text-[11px] sm:text-xs truncate ${
+                                isSelected ? 'font-bold text-[#0B358A]' : 'font-medium text-[#10244D]'
                               }`}
                             >
-                              ({count})
+                              {s.name}{' '}
+                              <span
+                                className={`font-mono tabular-nums font-semibold ${
+                                  count > 0 ? 'text-[#0B358A]' : 'text-[#6E82A4]'
+                                }`}
+                              >
+                                ({count})
+                              </span>
                             </span>
-                          </span>
-                        </button>
+                          </button>
 
                         {canEdit && pickerOpen && (
                           <>
@@ -1696,8 +1756,9 @@ function ClinicApp() {
                           </>
                         )}
                       </div>
-                    );
-                  })}
+                      );
+                    })}
+                </div>
               </div>
             )}
 
@@ -1815,19 +1876,19 @@ function ClinicApp() {
       </main>
       </div>
 
-      {/* Clean Website Footer with Optional Download */}
-      <footer className="bg-white border-t border-[#D2D9EC] mt-auto safe-bottom safe-x">
-        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#525E76]">
+      {/* Clean Airy Medical Website Footer with Optional Download */}
+      <footer className="relative z-10 bg-white/75 backdrop-blur-md border-t border-[#DCE7F6] mt-auto safe-bottom safe-x">
+        <div className="max-w-[1600px] mx-auto px-3 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#4C6288]">
           <div className="flex items-center gap-2">
-            <span className="font-display font-semibold text-[#1E2677]">HTI Surgery Calendar</span>
-            <span className="hidden sm:inline text-[#94A0B8]">·</span>
-            <span className="hidden sm:inline">Live clinic scheduling website</span>
+            <span className="font-display font-bold text-[#0B358A]">HTI Surgery Calendar</span>
+            <span className="hidden sm:inline text-[#9AB1D0]">·</span>
+            <span className="hidden sm:inline">Healthcare. Together.</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleCopyWebsiteLink}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1E2677] bg-white border border-[#C8D1E8] hover:bg-[#EEF1FC] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B358A] bg-white border border-[#CFE0F5] hover:bg-[#EDF4FC] rounded-full shadow-[0_2px_10px_rgba(11,53,138,0.06)] transition-all whitespace-nowrap"
             >
               <Link2 className="w-3.5 h-3.5" />
               <span>Copy Link</span>

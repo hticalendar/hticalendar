@@ -164,7 +164,7 @@ export function TomorrowNotifications({
           setTomorrow(getTomorrowInfo());
           setOpen((prev) => !prev);
         }}
-        className="relative p-1.5 sm:p-2 text-white bg-white/10 hover:bg-white/20 rounded-lg border border-white/20 transition-colors"
+        className="relative w-9 h-9 inline-flex items-center justify-center rounded-full bg-white/95 hover:bg-white text-[#0B358A] border border-[#DCE7F6] shadow-[0_3px_12px_rgba(11,53,138,0.10)] transition-all"
         aria-label={
           count > 0
             ? `Tomorrow's surgeries notifications (${count})`
@@ -178,7 +178,7 @@ export function TomorrowNotifications({
       >
         <Bell className="w-4 h-4" />
         {count > 0 && (
-          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E31E24] text-white text-[10px] font-mono font-bold tabular-nums leading-none flex items-center justify-center ring-2 ring-[#1E2677]">
+          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#E31E24] text-white text-[10px] font-mono font-bold tabular-nums leading-none flex items-center justify-center ring-2 ring-white shadow-xs">
             {count > 99 ? '99+' : count}
           </span>
         )}
