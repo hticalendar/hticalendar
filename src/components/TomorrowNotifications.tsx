@@ -9,6 +9,7 @@ import {
   getAllDoctorProcedureSplits,
   getTwoHourReminderTime,
 } from '../lib/validation';
+import { ALERT_PREF_KEY, showDeviceNotification } from '../lib/notifications';
 
 interface TomorrowNotificationsProps {
   entries: Surgery[];
@@ -20,7 +21,6 @@ interface TomorrowNotificationsProps {
   onViewTomorrow: (tomorrowDate: Date) => void;
 }
 
-const ALERT_PREF_KEY = 'hti-tomorrow-alert-enabled';
 const ALERT_SENT_KEY = 'hti-tomorrow-alert-sent';
 const ALERT_2H_SENT_KEY = 'hti-2h-alert-sent';
 
@@ -160,16 +160,15 @@ export function TomorrowNotifications({
             : minsLeft < 60
             ? `Starts in ${minsLeft} min`
             : `Starts in ${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m`;
-        new Notification(
-          visitorMode
-            ? `Surgery Reminder — ${whenText}`
-            : `2-Hour Reminder: ${s.patientName} (${whenText})`,
-          {
-            body: `${formatTimeRange(s.startTime, s.durationMinutes)} · ${s.surgeonName} · ${formatProcedureShort(s.procedureType, s.procedureOther)}`,
-            icon: '/pwa-192x192.png',
-            tag: `hti-2h-${s.id}`,
-          }
-        );
+        const titleText = visitorMode
+          ? `${formatProcedureDisplay(s.procedureType, s.procedureOther)} — ${whenText}`
+          : `2-Hour Reminder: ${s.patientName} (${whenText})`;
+        void showDeviceNotification(titleText, {
+          body: `${formatTimeRange(s.startTime, s.durationMinutes)} · ${getAllDoctorProcedureSplits(s)
+            .map((d) => `${d.procedure} — ${d.surgeonName}`)
+            .join(', ')}`,
+          tag: `hti-2h-${s.id}`,
+        });
         sentSet.add(key);
         changed = true;
       }
@@ -205,11 +204,10 @@ export function TomorrowNotifications({
             : `${s.startTime} · ${s.patientName} (${s.surgeonName})`
         )
         .join('\n');
-      new Notification(
+      void showDeviceNotification(
         `Tomorrow's Surgeries (${tomorrowSurgeries.length}) — ${tomorrow.label}`,
         {
           body: summary,
-          icon: '/pwa-192x192.png',
           tag: `hti-tomorrow-${tomorrow.dateStr}`,
         }
       );
@@ -243,6 +241,10 @@ export function TomorrowNotifications({
       if (enabled) {
         localStorage.removeItem(ALERT_SENT_KEY);
         localStorage.removeItem(ALERT_2H_SENT_KEY);
+        void showDeviceNotification('HTI Calendar Alerts Enabled', {
+          body: 'You will receive alerts for new surgery bookings and 2 hours before each surgery while the app is active.',
+          tag: 'hti-alerts-enabled',
+        });
       }
     } catch {
       setPermission('denied');
@@ -493,7 +495,7 @@ export function TomorrowNotifications({
               >
                 <BellRing className="w-3.5 h-3.5" />
                 <span>
-                  {alertEnabled && permission === 'granted' ? 'Alerts on' : 'Enable device alert'}
+                  {alertEnabled && permission === 'granted' ? 'Mobile alerts on' : 'Enable mobile alerts'}
                 </span>
               </button>
             ) : (

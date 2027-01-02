@@ -90,6 +90,7 @@ import {
   normalizeEmail,
   type NotifyEventType,
 } from './lib/validation';
+import { areDeviceAlertsEnabled, showDeviceNotification } from './lib/notifications';
 import { exportSurgeriesExcel } from './lib/exportExcel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BrandLogo } from './components/LoginScreen';
@@ -190,6 +191,10 @@ function ClinicApp() {
   const [savingSurgery, setSavingSurgery] = useState(false);
   const demoCleanupAttemptedRef = useRef(false);
   const publicSlotsSyncAttemptedRef = useRef(false);
+  const publicSlotsLoadedRef = useRef(false);
+  const seenPublicSlotIdsRef = useRef<Set<string>>(new Set());
+  const surgeriesLoadedRef = useRef(false);
+  const seenSurgeryIdsRef = useRef<Set<string>>(new Set());
   const [legendColorPickerId, setLegendColorPickerId] = useState<string | null>(null);
   const [doctorColorOverrides, setDoctorColorOverrides] = useState<Record<string, SurgeonColorKey>>(() => {
     try {
@@ -242,8 +247,11 @@ function ClinicApp() {
   const pushAppointmentToast = useCallback(
     (surgery: Surgery, eventType: 'booked' | 'updated' | 'rescheduled') => {
       const doctorsLine = getAllDoctorProcedureSplits(surgery)
-        .map((d) => `${d.surgeonName} — ${d.procedure}`)
+        .map((d) => `${d.procedure} — ${d.surgeonName}`)
         .join('\n');
+      const procTitle = `${formatProcedureDisplay(surgery.procedureType, surgery.procedureOther)}${
+        surgery.graftCount > 0 ? ` · ${surgery.graftCount.toLocaleString()} grafts` : ''
+      }`;
       const alertTime = getTwoHourReminderTime(surgery.startTime);
       const title =
         eventType === 'booked'
@@ -255,7 +263,7 @@ function ClinicApp() {
         id: `appt-${surgery.id}-${eventType}`,
         variant: eventType === 'booked' ? 'success' : 'info',
         title,
-        message: `${surgery.patientName}${surgery.mrNumber ? ` (MR ${surgery.mrNumber})` : ''}\n${surgery.surgeryDate} · ${formatTimeRange(surgery.startTime, surgery.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
+        message: `${surgery.patientName}${surgery.mrNumber ? ` (MR ${surgery.mrNumber})` : ''}\n${procTitle}\n${surgery.surgeryDate} · ${formatTimeRange(surgery.startTime, surgery.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
         meta: alertTime ? `2-hour reminder set for ${alertTime}` : undefined,
         timeLabel: 'Just now',
         durationMs: 8500,
@@ -445,17 +453,62 @@ function ClinicApp() {
   useEffect(() => {
     if (!authReady || isAuthorized) return;
     setDataLoading(true);
+    publicSlotsLoadedRef.current = false;
+    seenPublicSlotIdsRef.current = new Set();
+
     const q = query(collection(db, 'publicSlots'), orderBy('surgeryDate', 'desc'), limit(1000));
     const unsub = onSnapshot(
       q,
       (snap) => {
-        setPublicSlots(
-          snap.docs.map((d) => ({
-            ...(d.data() as Omit<PublicSlot, 'id'>),
-            id: d.id,
-          }))
-        );
+        const nextSlots = snap.docs.map((d) => ({
+          ...(d.data() as Omit<PublicSlot, 'id'>),
+          id: d.id,
+        }));
+        setPublicSlots(nextSlots);
         setDataLoading(false);
+
+        if (!publicSlotsLoadedRef.current) {
+          seenPublicSlotIdsRef.current = new Set(nextSlots.map((s) => s.id));
+          publicSlotsLoadedRef.current = true;
+          return;
+        }
+
+        for (const change of snap.docChanges()) {
+          if (change.type !== 'added') continue;
+          const slotId = change.doc.id;
+          if (seenPublicSlotIdsRef.current.has(slotId) || isDemoRecord(slotId)) continue;
+          seenPublicSlotIdsRef.current.add(slotId);
+          const slotData = { ...(change.doc.data() as Omit<PublicSlot, 'id'>), id: slotId };
+          if (slotData.status === 'Cancelled') continue;
+
+          const entry = slotToCalendarEntry(slotData);
+          const procTitle = `${formatProcedureDisplay(entry.procedureType, entry.procedureOther)}${
+            entry.graftCount > 0 ? ` · ${entry.graftCount.toLocaleString()} grafts` : ''
+          }`;
+          const doctorsLine = getAllDoctorProcedureSplits(entry)
+            .map((d) => `${d.procedure} — ${d.surgeonName}`)
+            .join('\n');
+          const alertTime = getTwoHourReminderTime(entry.startTime);
+
+          pushToast({
+            id: `live-slot-${slotId}`,
+            variant: 'info',
+            title: 'New Surgery Booked',
+            message: `${procTitle}\n${entry.surgeryDate} · ${formatTimeRange(entry.startTime, entry.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
+            meta: alertTime ? `2-hour reminder at ${alertTime}` : undefined,
+            timeLabel: 'Just now',
+            durationMs: 9000,
+            secondaryActionLabel: 'View',
+            onSecondaryAction: () => setDetailsSurgery(entry),
+          });
+
+          if (areDeviceAlertsEnabled()) {
+            void showDeviceNotification(`New Surgery: ${procTitle}`, {
+              body: `${entry.surgeryDate} · ${formatTimeRange(entry.startTime, entry.durationMinutes)}`,
+              tag: `hti-new-${slotId}`,
+            });
+          }
+        }
       },
       (error) => {
         setDataLoading(false);
@@ -463,12 +516,14 @@ function ClinicApp() {
       }
     );
     return unsub;
-  }, [authReady, isAuthorized]);
+  }, [authReady, isAuthorized, pushToast]);
 
   // Authorized staff full listeners
   useEffect(() => {
     if (!authReady || !user || !isAuthorized) return;
     setDataLoading(true);
+    surgeriesLoadedRef.current = false;
+    seenSurgeryIdsRef.current = new Set();
 
     const surgeriesQuery = query(
       collection(db, 'surgeries'),
@@ -478,13 +533,56 @@ function ClinicApp() {
     const unsubSurgeries = onSnapshot(
       surgeriesQuery,
       (snap) => {
-        setSurgeries(
-          snap.docs.map((d) => ({
-            ...(d.data() as Omit<Surgery, 'id'>),
-            id: d.id,
-          }))
-        );
+        const nextList = snap.docs.map((d) => ({
+          ...(d.data() as Omit<Surgery, 'id'>),
+          id: d.id,
+        }));
+        setSurgeries(nextList);
         setDataLoading(false);
+
+        if (!surgeriesLoadedRef.current) {
+          seenSurgeryIdsRef.current = new Set(nextList.map((s) => s.id));
+          surgeriesLoadedRef.current = true;
+          return;
+        }
+
+        for (const change of snap.docChanges()) {
+          if (change.type !== 'added') continue;
+          const id = change.doc.id;
+          if (seenSurgeryIdsRef.current.has(id)) continue;
+          seenSurgeryIdsRef.current.add(id);
+          const s = { ...(change.doc.data() as Omit<Surgery, 'id'>), id };
+          if (isDemoRecord(s.id, s.referredBy) || s.status === 'Cancelled') continue;
+
+          const procTitle = `${formatProcedureDisplay(s.procedureType, s.procedureOther)}${
+            s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''
+          }`;
+          const doctorsLine = getAllDoctorProcedureSplits(s)
+            .map((d) => `${d.procedure} — ${d.surgeonName}`)
+            .join('\n');
+          const alertTime = getTwoHourReminderTime(s.startTime);
+
+          pushToast({
+            id: `appt-${s.id}-booked`,
+            variant: 'success',
+            title: 'New Surgery Booked',
+            message: `${s.patientName}${s.mrNumber ? ` (MR ${s.mrNumber})` : ''}\n${procTitle}\n${s.surgeryDate} · ${formatTimeRange(s.startTime, s.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
+            meta: alertTime ? `2-hour reminder set for ${alertTime}` : undefined,
+            timeLabel: 'Just now',
+            durationMs: 10000,
+            actionLabel: 'Notify',
+            onAction: () => setNotifyState({ surgery: s, eventType: 'booked' }),
+            secondaryActionLabel: 'View',
+            onSecondaryAction: () => setDetailsSurgery(s),
+          });
+
+          if (areDeviceAlertsEnabled()) {
+            void showDeviceNotification(`New Surgery: ${s.patientName}`, {
+              body: `${procTitle} · ${s.surgeryDate} · ${formatTimeRange(s.startTime, s.durationMinutes)}`,
+              tag: `hti-new-${s.id}`,
+            });
+          }
+        }
       },
       (error) => {
         setDataLoading(false);
