@@ -113,12 +113,12 @@ function renderDoctorProcedureLines(
         return (
           <div
             key={`${dp.surgeonName}-${dp.procedure}-${idx}`}
-            className={`flex items-center gap-1.5 min-w-0 leading-snug text-[11px] ${
+            className={`flex items-start gap-1.5 min-w-0 leading-snug text-[11px] ${
               idx > 0 ? 'pt-1 border-t border-black/10' : ''
             }`}
           >
-            <span className={`w-2 h-2 rounded-full shrink-0 ${dpPal.swatch}`} />
-            <span className="truncate">
+            <span className={`w-2 h-2 rounded-full shrink-0 mt-[4px] ${dpPal.swatch}`} />
+            <span className="min-w-0 break-words">
               <strong className="font-extrabold">{dp.procedure}</strong>
               {' — '}
               <span className="font-semibold">{dp.surgeonName}</span>
@@ -1241,43 +1241,8 @@ export function CalendarViews({
     return m === 0 ? `${h12}${period}` : `${h12}:${String(m).padStart(2, '0')}${period}`;
   };
 
-  const doctorColMap = new Map<string, { key: string; name: string; cases: Surgery[] }>();
-  for (const s of dayCases) {
-    // Include dual-doctor surgeries inside EACH assigned primary doctor's column
-    const assigned = new Map<string, string>();
-    for (const dp of getDoctorProcedureSplits(s)) {
-      const k = dp.surgeonName.trim().toLowerCase();
-      if (k && !assigned.has(k)) assigned.set(k, dp.surgeonName);
-    }
-    const primaryKey = s.surgeonName.trim().toLowerCase() || 'unassigned';
-    if (!assigned.has(primaryKey)) {
-      assigned.set(primaryKey, s.surgeonName || 'Unassigned');
-    }
-    for (const [key, displayName] of assigned) {
-      const existing = doctorColMap.get(key);
-      if (existing) {
-        if (!existing.cases.some((c) => c.id === s.id)) existing.cases.push(s);
-      } else {
-        doctorColMap.set(key, { key, name: displayName, cases: [s] });
-      }
-    }
-  }
-  const activeSurgeonOrder = surgeons.map((s) => s.name.trim().toLowerCase());
-  const mobileDoctorCols = Array.from(doctorColMap.values()).sort((a, b) => {
-    const ai = activeSurgeonOrder.indexOf(a.key);
-    const bi = activeSurgeonOrder.indexOf(b.key);
-    if (ai !== -1 && bi !== -1) return ai - bi;
-    if (ai !== -1) return -1;
-    if (bi !== -1) return 1;
-    return a.name.localeCompare(b.name);
-  });
-
   const MOBILE_HOUR_HEIGHT = 58;
   const mobileGridHeight = hours.length * MOBILE_HOUR_HEIGHT;
-  const useSingleColumnFallback = mobileDoctorCols.length === 0;
-  const mobileColCount = Math.max(1, mobileDoctorCols.length);
-  const mobileWrapStyle =
-    mobileColCount > 3 ? { minWidth: `${44 + mobileColCount * 108}px` } : undefined;
 
   return (
     <div className="bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.09)]">
@@ -1316,206 +1281,141 @@ export function CalendarViews({
         </div>
       </div>
 
-      {/* MOBILE DAY VIEW: 3 Doctors fit cleanly side-by-side in one phone screen */}
-      <div className="md:hidden overflow-x-auto">
-        <div className="w-full" style={mobileWrapStyle}>
-          {!useSingleColumnFallback && (
-            <div
-              className="grid border-b border-[#D4E3F6] bg-[#E8F1FC]"
-              style={{ gridTemplateColumns: `44px repeat(${mobileColCount}, minmax(0, 1fr))` }}
-            >
-              <div className="px-1 py-2 text-[9px] font-mono font-bold text-[#3C5682] flex items-center justify-center">
-                TIME
+      {/* MOBILE DAY VIEW: Unified timeline — each surgery appears ONCE (multi-doctor cases show all doctors inside one card; different simultaneous surgeries sit side-by-side) */}
+      <div className="md:hidden">
+        <div
+          className="grid grid-cols-[50px_minmax(0,1fr)]"
+          style={{ height: mobileGridHeight }}
+        >
+          <div className="relative bg-[#EFF5FC] border-r border-[#DCE7F6]">
+            {hours.map((hour, idx) => (
+              <div
+                key={hour}
+                className="absolute left-0 right-0 pr-1.5 text-right font-mono tabular-nums text-[10.5px] font-bold text-[#142952] whitespace-nowrap"
+                style={{ top: idx * MOBILE_HOUR_HEIGHT + 6 }}
+              >
+                {compactHourLabel(hour)}
               </div>
-              {mobileDoctorCols.map((col) => {
-                const pal = getSurgeonPalette(col.name, surgeons);
-                return (
-                  <div
-                    key={col.key}
-                    className="px-1 py-2 border-l border-[#D4E3F6] flex flex-col items-center justify-center text-center min-w-0"
-                  >
-                    <div className="inline-flex items-center gap-1 max-w-full">
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${pal.swatch}`} />
-                      <span className="text-[10.5px] font-extrabold text-[#0C2046] truncate">
-                        {compactDoctorName(col.name)}
-                      </span>
-                    </div>
-                    <span className="text-[9.5px] font-mono font-semibold text-[#3C5682]">
-                      {col.cases.length} {col.cases.length === 1 ? 'case' : 'cases'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+            ))}
+          </div>
 
-          <div
-            className="grid"
-            style={{
-              gridTemplateColumns: useSingleColumnFallback
-                ? '44px minmax(0, 1fr)'
-                : `44px repeat(${mobileColCount}, minmax(0, 1fr))`,
-              height: mobileGridHeight,
-            }}
-          >
-            <div className="relative bg-[#EFF5FC] border-r border-[#DCE7F6]">
-              {hours.map((hour, idx) => (
-                <div
-                  key={hour}
-                  className="absolute left-0 right-0 pr-1 text-right font-mono tabular-nums text-[10px] font-bold text-[#142952] whitespace-nowrap"
-                  style={{ top: idx * MOBILE_HOUR_HEIGHT + 6 }}
-                >
-                  {compactHourLabel(hour)}
-                </div>
-              ))}
-            </div>
+          <div className="relative bg-white">
+            {hours.map((hour, idx) => (
+              <div
+                key={hour}
+                onClick={() => {
+                  if (!canEdit) return;
+                  onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
+                }}
+                className={`absolute left-0 right-0 border-t border-[#E6EFFA] ${
+                  idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
+                } ${canEdit ? 'active:bg-[#E3EEFB] cursor-pointer' : ''}`}
+                style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
+              />
+            ))}
 
-            {useSingleColumnFallback ? (
-              <div className="relative bg-white">
-                {hours.map((hour, idx) => (
-                  <div
-                    key={hour}
-                    onClick={() => {
-                      if (!canEdit) return;
-                      onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
-                    }}
-                    className={`absolute left-0 right-0 border-t border-[#E6EFFA] px-2 ${
-                      idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
-                    } ${canEdit ? 'active:bg-[#E3EEFB] cursor-pointer' : ''}`}
-                    style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
-                  />
-                ))}
-                <div className="absolute inset-0 flex items-start justify-center pt-16 px-4 pointer-events-none">
-                  <span className="text-xs font-medium text-[#4C6288] text-center">
-                    No appointments scheduled on this day.
-                  </span>
-                </div>
+            {dayCases.length === 0 && (
+              <div className="absolute inset-0 flex items-start justify-center pt-16 px-4 pointer-events-none">
+                <span className="text-xs font-medium text-[#4C6288] text-center">
+                  No appointments scheduled on this day.
+                </span>
               </div>
-            ) : (
-              mobileDoctorCols.map((col, colIdx) => {
-                const colPositioned = layoutDaySurgeries(col.cases);
-                return (
-                  <div
-                    key={col.key}
-                    className={`relative bg-white ${colIdx > 0 ? 'border-l border-[#DCE7F6]' : ''}`}
-                  >
-                    {hours.map((hour, idx) => (
-                      <div
-                        key={hour}
-                        onClick={() => {
-                          if (!canEdit) return;
-                          onCreateAt(dateStr, `${String(hour).padStart(2, '0')}:00`);
-                        }}
-                        className={`absolute left-0 right-0 border-t border-[#E6EFFA] ${
-                          idx % 2 === 0 ? 'bg-[#F8FBFF]' : 'bg-white'
-                        } ${canEdit ? 'active:bg-[#E3EEFB] cursor-pointer' : ''}`}
-                        style={{ top: idx * MOBILE_HOUR_HEIGHT, height: MOBILE_HOUR_HEIGHT }}
-                      />
-                    ))}
-
-                    {colPositioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
-                      const rawTop = ((startMin - startMinutesOfGrid) / 60) * MOBILE_HOUR_HEIGHT;
-                      const rawHeight = ((endMin - startMin) / 60) * MOBILE_HOUR_HEIGHT;
-                      const top = Math.max(0, Math.min(mobileGridHeight - 36, rawTop));
-                      const height = Math.max(48, Math.min(mobileGridHeight - top, rawHeight));
-                      const widthPct = 100 / totalLanes;
-                      const leftPct = lane * widthPct;
-                      const palette = getAppointmentPalette(s, surgeons);
-                      const isCancelled = s.status === 'Cancelled';
-                      const endHour = Math.floor(endMin / 60);
-                      const endMinute = endMin % 60;
-                      const endTimeStr = `${String(endHour % 24).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
-                      const hasSplits = hasMultiDoctorSplits(s);
-                      const isNarrowCol = mobileColCount >= 3 || totalLanes >= 2;
-                      const procHeading = `${formatProcedureDisplay(s.procedureType, s.procedureOther)}${
-                        s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''
-                      }`;
-
-                      return (
-                        <div
-                          key={`${col.key}-${s.id}`}
-                          onClick={() => onOpenSurgery(s)}
-                          role="button"
-                          tabIndex={0}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
-                          }}
-                          className={`absolute box-border min-w-0 text-left rounded-xl border ring-1 ring-white shadow-xs ${
-                            isNarrowCol ? 'px-1.5 py-1' : 'px-2.5 py-2'
-                          } overflow-hidden z-10 flex flex-col cursor-pointer active:brightness-95 transition-colors ${
-                            isCancelled
-                              ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
-                              : `${palette.bg} ${palette.border} ${palette.text}`
-                          }`}
-                          style={{
-                            top: top + 1,
-                            height: height - 2,
-                            left: `calc(${leftPct}% + 2px)`,
-                            width: `calc(${widthPct}% - 4px)`,
-                          }}
-                        >
-                          <div className={`flex items-center justify-between gap-1 font-mono tabular-nums font-bold leading-tight ${
-                            isNarrowCol ? 'text-[9.5px]' : 'text-[11px]'
-                          }`}>
-                            <span className="truncate">
-                              {isNarrowCol
-                                ? `${compactTimeShort(s.startTime)}–${compactTimeShort(endTimeStr)}`
-                                : formatTimeRange(s.startTime, s.durationMinutes)}
-                            </span>
-                            {!visitorMode && canEdit && !isCancelled && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onEditSurgery(s);
-                                }}
-                                className="p-0.5 rounded-full bg-white/85 text-[#0A2F7C] shrink-0"
-                                aria-label="Edit appointment"
-                                title="Edit appointment"
-                              >
-                                <Pencil className="w-2.5 h-2.5" />
-                              </button>
-                            )}
-                          </div>
-                          {!visitorMode && (
-                            <div className={`${isNarrowCol ? 'text-[11px]' : 'text-sm'} font-extrabold leading-tight mt-0.5 truncate`}>
-                              {s.patientName}
-                            </div>
-                          )}
-                          <div className={`${
-                            isNarrowCol
-                              ? 'text-[10px]'
-                              : visitorMode ? 'text-[13px]' : 'text-[12.5px]'
-                          } font-extrabold leading-snug mt-0.5 break-words`}>
-                            {procHeading}
-                          </div>
-                          {height >= 72 && (hasSplits ? (
-                            isNarrowCol ? (
-                              <div className="mt-1">
-                                {renderDoctorProcedureLines(s, surgeons, true)}
-                              </div>
-                            ) : (
-                              <div className="mt-1.5 bg-white/70 rounded-xl px-2.5 py-1.5 border border-white/85">
-                                {renderDoctorProcedureLines(s, surgeons, false)}
-                              </div>
-                            )
-                          ) : (
-                            <div className={`${isNarrowCol ? 'text-[9.5px]' : 'text-xs'} font-semibold opacity-95 leading-tight mt-1 truncate`}>
-                              {s.surgeonName}
-                            </div>
-                          ))}
-                          {height >= 110 && !visitorMode && s.mrNumber && (
-                            <div className={`${isNarrowCol ? 'text-[9px]' : 'text-[10.5px]'} font-mono tabular-nums font-semibold opacity-80 leading-tight mt-1 truncate`}>
-                              MR: {s.mrNumber} · {s.status}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })
             )}
+
+            {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
+              const rawTop = ((startMin - startMinutesOfGrid) / 60) * MOBILE_HOUR_HEIGHT;
+              const rawHeight = ((endMin - startMin) / 60) * MOBILE_HOUR_HEIGHT;
+              const top = Math.max(0, Math.min(mobileGridHeight - 36, rawTop));
+              const height = Math.max(48, Math.min(mobileGridHeight - top, rawHeight));
+              const widthPct = 100 / totalLanes;
+              const leftPct = lane * widthPct;
+              const palette = getAppointmentPalette(s, surgeons);
+              const isCancelled = s.status === 'Cancelled';
+              const endHour = Math.floor(endMin / 60);
+              const endMinute = endMin % 60;
+              const endTimeStr = `${String(endHour % 24).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
+              const hasSplits = hasMultiDoctorSplits(s);
+              const isNarrow = totalLanes >= 2;
+              const procHeading = `${formatProcedureDisplay(s.procedureType, s.procedureOther)}${
+                s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''
+              }`;
+
+              return (
+                <div
+                  key={s.id}
+                  onClick={() => onOpenSurgery(s)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
+                  }}
+                  className={`absolute box-border min-w-0 text-left rounded-2xl border ring-1 ring-white shadow-xs ${
+                    isNarrow ? 'px-2 py-1.5' : 'px-3 py-2.5'
+                  } overflow-hidden z-10 flex flex-col cursor-pointer active:brightness-95 transition-colors ${
+                    isCancelled
+                      ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
+                      : `${palette.bg} ${palette.border} ${palette.text}`
+                  }`}
+                  style={{
+                    top: top + 2,
+                    height: height - 4,
+                    left: `calc(${leftPct}% + 3px)`,
+                    width: `calc(${widthPct}% - 6px)`,
+                  }}
+                >
+                  <div className={`flex items-center justify-between gap-1 font-mono tabular-nums font-bold leading-tight ${
+                    isNarrow ? 'text-[10px]' : 'text-[11.5px]'
+                  }`}>
+                    <span className="truncate">
+                      {isNarrow
+                        ? `${compactTimeShort(s.startTime)}–${compactTimeShort(endTimeStr)}`
+                        : formatTimeRange(s.startTime, s.durationMinutes)}
+                    </span>
+                    {!visitorMode && canEdit && !isCancelled && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditSurgery(s);
+                        }}
+                        className="p-1 rounded-full bg-white/85 text-[#0A2F7C] shrink-0"
+                        aria-label="Edit appointment"
+                        title="Edit appointment"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                  {!visitorMode && (
+                    <div className={`${isNarrow ? 'text-xs' : 'text-sm'} font-extrabold leading-tight mt-1 truncate`}>
+                      {s.patientName}
+                    </div>
+                  )}
+                  <div className={`${
+                    isNarrow
+                      ? 'text-[11.5px]'
+                      : visitorMode ? 'text-[14px]' : 'text-[13px]'
+                  } font-extrabold leading-snug mt-0.5 break-words`}>
+                    {procHeading}
+                  </div>
+                  {height >= 72 && (hasSplits ? (
+                    <div className={`mt-1.5 bg-white/75 rounded-xl border border-white/90 ${isNarrow ? 'px-2 py-1.5' : 'px-2.5 py-2'}`}>
+                      {renderDoctorProcedureLines(s, surgeons, false)}
+                    </div>
+                  ) : (
+                    <div className={`${isNarrow ? 'text-[10.5px]' : 'text-xs'} font-semibold opacity-95 leading-snug mt-1 break-words`}>
+                      {s.surgeonName}
+                    </div>
+                  ))}
+                  {height >= 120 && !visitorMode && (
+                    <div className={`${isNarrow ? 'text-[9.5px]' : 'text-[11px]'} font-mono tabular-nums font-semibold opacity-80 leading-tight mt-1.5 truncate`}>
+                      {s.mrNumber ? `MR: ${s.mrNumber} · ` : ''}
+                      {s.status}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
