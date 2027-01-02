@@ -114,7 +114,7 @@ export function LoginScreen({
                 <span>Day, week, and month views</span>
               </div>
               <p className="mt-1 text-sm text-[#586276]">
-                Full visibility into booked operating slots to prevent surgeon overlaps and allow
+                Full visibility into booked operating slots with side-by-side parallel scheduling and
                 quick rescheduling.
               </p>
             </div>

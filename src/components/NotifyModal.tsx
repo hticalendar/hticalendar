@@ -108,6 +108,26 @@ export function NotifyModal({
       });
     }
 
+    // 2b. Assistant / Attendant (for single shared procedure)
+    const assistantClean = (surgery.assistantName || '').trim();
+    const assistantKey = assistantClean.toLowerCase();
+    const assistantAlreadyListed =
+      !assistantClean ||
+      assignedDoctors.some((d) => d.trim().toLowerCase() === assistantKey);
+    if (!assistantAlreadyListed) {
+      const match = surgeons.find(
+        (sg) => sg.name.trim().toLowerCase() === assistantKey
+      );
+      const fallbackPhone = DEFAULT_DOCTOR_NAMES.has(assistantKey) ? DEFAULT_NOTIFY_PHONE : '';
+      list.push({
+        id: `asst-${assistantKey}`,
+        roleLabel: 'Assistant',
+        name: assistantClean,
+        phone: (match?.phone || '').trim() || fallbackPhone,
+        group: 'doctor',
+      });
+    }
+
     // 3. Registered Admin Notification Slots (Admin 1 & Admin 2)
     const adminPhone1 = (settings?.adminNotifyPhone1 ?? DEFAULT_NOTIFY_PHONE).trim();
     const adminPhone2 = (settings?.adminNotifyPhone2 ?? DEFAULT_NOTIFY_PHONE).trim();

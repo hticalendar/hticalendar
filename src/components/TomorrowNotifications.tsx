@@ -3,6 +3,7 @@ import { addDays, format } from 'date-fns';
 import { Bell, BellRing, Calendar, ChevronRight, Clock, Send, X } from 'lucide-react';
 import { SURGEON_COLORS, type Surgeon, type Surgery } from '../types/clinic';
 import {
+  formatProcedureDisplay,
   formatProcedureShort,
   formatTimeRange,
   getAllDoctorProcedureSplits,
@@ -362,11 +363,15 @@ export function TomorrowNotifications({
                             </span>
                           </div>
                           <div className="text-xs font-bold text-[#181E2E] truncate mt-1">
-                            {visitorMode ? `Booked · ${s.surgeonName}` : s.patientName}
+                            {visitorMode
+                              ? `${formatProcedureDisplay(s.procedureType, s.procedureOther)}${
+                                  s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''
+                                }`
+                              : s.patientName}
                           </div>
                           <div className="text-[11px] text-[#7F1D1D] truncate">
                             {getAllDoctorProcedureSplits(s)
-                              .map((d) => `${d.surgeonName} (${d.procedure})`)
+                              .map((d) => `${d.procedure} — ${d.surgeonName}`)
                               .join(' · ')}
                           </div>
                         </button>
@@ -434,11 +439,15 @@ export function TomorrowNotifications({
                             </span>
                           </div>
                           <div className="text-xs font-semibold text-[#181E2E] truncate mt-0.5">
-                            {visitorMode ? `Booked · ${s.surgeonName}` : s.patientName}
+                            {visitorMode
+                              ? `${formatProcedureDisplay(s.procedureType, s.procedureOther)}${
+                                  s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''
+                                }`
+                              : s.patientName}
                           </div>
                           <div className="text-[11px] text-[#525E76] truncate mt-0.5">
                             {getAllDoctorProcedureSplits(s)
-                              .map((d) => `${d.surgeonName} (${d.procedure})`)
+                              .map((d) => `${d.procedure} — ${d.surgeonName}`)
                               .join(' · ')}
                             {!visitorMode && s.graftCount > 0 && ` · ${s.graftCount.toLocaleString()} grafts`}
                           </div>

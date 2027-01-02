@@ -212,6 +212,8 @@ export interface PublicSlot {
   durationMinutes: number;
   surgeonName: string;
   procedureType: ProcedureType;
+  procedureOther?: string;
+  graftCount?: number;
   doctorProcedures?: DoctorProcedureItem[];
   status: SurgeryStatus;
   cardColor?: SurgeonColorKey | '';

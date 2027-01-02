@@ -287,11 +287,15 @@ service cloud.firestore {
           'durationMinutes',
           'surgeonName',
           'procedureType',
+          'procedureOther',
+          'graftCount',
           'doctorProcedures',
           'status',
           'cardColor',
           'updatedAt'
         ])
+        && (!('procedureOther' in d) || (d.procedureOther is string && d.procedureOther.size() <= 160))
+        && (!('graftCount' in d) || (d.graftCount is number && d.graftCount >= 0 && d.graftCount <= 50000))
         && (!('doctorProcedures' in d) || isValidDoctorProcedures(d.doctorProcedures))
         && (!('cardColor' in d) || d.cardColor in ['', 'indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white'])
         && d.surgeryDate is string && d.surgeryDate.size() == 10 && d.surgeryDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
@@ -442,6 +446,8 @@ service cloud.firestore {
           'durationMinutes',
           'surgeonName',
           'procedureType',
+          'procedureOther',
+          'graftCount',
           'doctorProcedures',
           'status',
           'cardColor',

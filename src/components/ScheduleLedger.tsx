@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowUpDown, Download, Plus, Search } from 'lucide-react';
+import { ArrowUpDown, Download, Plus, Search } from 'lucide-react';
 import {
   PROCEDURE_TYPES,
   SURGERY_STATUSES,
@@ -29,7 +29,6 @@ type SortKey = 'surgeryDate' | 'patientName' | 'surgeonName' | 'graftCount';
 
 export function ScheduleLedger({
   surgeries,
-  conflictMap,
   canEdit,
   onOpenSurgery,
   onCreateNew,
@@ -313,7 +312,6 @@ export function ScheduleLedger({
               </thead>
               <tbody className="divide-y divide-[#EDF0F4] text-xs">
                 {filtered.map((s) => {
-                  const hasConflict = conflictMap.has(s.id);
                   return (
                     <tr
                       key={s.id}
@@ -325,11 +323,6 @@ export function ScheduleLedger({
                       <td className="px-3 py-2.5 whitespace-nowrap font-mono tabular-nums">
                         <div className="text-[#181E2E] font-medium flex items-center gap-1.5">
                           <span>{s.surgeryDate}</span>
-                          {hasConflict && (
-                            <span title="Overlapping booking">
-                              <AlertTriangle className="w-3.5 h-3.5 text-[#D92228]" />
-                            </span>
-                          )}
                         </div>
                         <div className="text-[#586276]">{formatTime12h(s.startTime)}</div>
                       </td>

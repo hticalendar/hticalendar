@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import { BarChart3, Calendar, CalendarRange, TrendingUp, X } from 'lucide-react';
 import { SURGEON_COLORS, type Surgeon, type Surgery } from '../types/clinic';
-import { formatProcedureShort } from '../lib/validation';
+import { formatProcedureDisplay, formatProcedureShort } from '../lib/validation';
 
 interface DoctorStatsModalProps {
   open: boolean;
@@ -531,7 +531,11 @@ export function DoctorStatsModal({
                         )}
                       </div>
                       <div className="text-xs font-bold text-[#0C2046] truncate mt-0.5">
-                        {visitorMode ? 'Booked Slot' : s.patientName}
+                        {visitorMode
+                          ? `${formatProcedureDisplay(s.procedureType, s.procedureOther)}${
+                              s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''
+                            }`
+                          : s.patientName}
                       </div>
                       <div className="text-[11px] font-medium text-[#3C5682] truncate">
                         {getProceduresForDoctor(s, selectedDoctor.trim().toLowerCase()).join(' + ')}

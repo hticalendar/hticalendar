@@ -89,7 +89,7 @@ export function SurgeryDetailsModal({
               )}
             </div>
             <h2 className="font-display text-lg sm:text-xl font-extrabold leading-snug break-words">
-              {visitorMode ? 'Booked Surgery Slot' : toTitleCaseName(surgery.patientName)}
+              {visitorMode ? procedureText : toTitleCaseName(surgery.patientName)}
             </h2>
             <p className="text-xs text-white/85 mt-0.5 font-mono tabular-nums">
               {surgery.surgeryDate} · {formatTimeRange(surgery.startTime, surgery.durationMinutes)}
@@ -140,7 +140,7 @@ export function SurgeryDetailsModal({
                 <span className="text-lg font-extrabold text-[#10244D]">
                   {procedureText}
                 </span>
-                {!visitorMode && surgery.graftCount > 0 && (
+                {surgery.graftCount > 0 && (
                   <span className="text-xs font-mono font-semibold text-[#0B358A] bg-white px-2.5 py-0.5 rounded-full border border-[#DCE7F6]">
                     {surgery.graftCount.toLocaleString()} grafts
                   </span>

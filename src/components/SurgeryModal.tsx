@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CountryCode } from 'libphonenumber-js';
 import {
-  AlertTriangle,
   CheckCircle2,
   Clock,
   MessageCircle,
@@ -28,9 +27,7 @@ import {
   LIMITS,
   MR_NUMBER_REGEX,
   TIME_REGEX,
-  detectConflicts,
   digitsOnly,
-  formatDuration,
   formatProcedureShort,
   formatTime12h,
   formatTimeRange,
@@ -149,7 +146,6 @@ export function SurgeryModal({
   const [graftCount, setGraftCount] = useState('0');
   const [remarks, setRemarks] = useState('');
 
-  const [acknowledgeConflict, setAcknowledgeConflict] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -162,7 +158,6 @@ export function SurgeryModal({
     setErrors({});
     setSubmitError(null);
     setConfirmDelete(false);
-    setAcknowledgeConflict(false);
     setSurgeonCustomMode(false);
     setAssistantCustomMode(false);
 
@@ -242,46 +237,13 @@ export function SurgeryModal({
 
   const parsedGrafts = Number(graftCount) || 0;
 
-  // All other surgeries on the currently selected date (for visibility & conflict prevention)
+  // All other surgeries on the currently selected date (neutral schedule visibility)
   const sameDaySurgeries = useMemo(() => {
     if (!DATE_REGEX.test(surgeryDate)) return [];
     return allSurgeries
       .filter((s) => s.surgeryDate === surgeryDate && s.id !== editingSurgery?.id && s.status !== 'Cancelled')
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [allSurgeries, surgeryDate, editingSurgery?.id]);
-
-  const detectedConflicts = useMemo(
-    () =>
-      detectConflicts(
-        {
-          id: editingSurgery?.id,
-          surgeryDate,
-          startTime,
-          durationMinutes,
-          surgeonName,
-          assistantName,
-          doctorProcedures,
-          status,
-        },
-        allSurgeries
-      ),
-    [
-      editingSurgery?.id,
-      surgeryDate,
-      startTime,
-      durationMinutes,
-      surgeonName,
-      assistantName,
-      doctorProcedures,
-      status,
-      allSurgeries,
-    ]
-  );
-
-  const personnelConflicts = useMemo(
-    () => detectedConflicts.filter((c) => c.isPersonnelConflict),
-    [detectedConflicts]
-  );
 
   const surgeonSuggestions = useMemo(() => {
     const names = new Set<string>();
@@ -354,9 +316,6 @@ export function SurgeryModal({
     }
     if (remarks.length > LIMITS.remarksMax) {
       nextErrors.remarks = `Remarks must be ${LIMITS.remarksMax} characters or fewer.`;
-    }
-    if (personnelConflicts.length > 0 && !acknowledgeConflict) {
-      nextErrors.conflict = 'Resolve the overlapping surgeon/assistant schedule or confirm below to save anyway.';
     }
 
     setErrors(nextErrors);
@@ -520,10 +479,7 @@ export function SurgeryModal({
                   type="date"
                   value={surgeryDate}
                   disabled={isReadOnly}
-                  onChange={(e) => {
-                    setSurgeryDate(e.target.value);
-                    setAcknowledgeConflict(false);
-                  }}
+                  onChange={(e) => setSurgeryDate(e.target.value)}
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                 />
                 {errors.surgeryDate && <p className="mt-1 text-xs text-[#D92228]">{errors.surgeryDate}</p>}
@@ -776,7 +732,6 @@ export function SurgeryModal({
                       setSurgeonCustomMode(false);
                       setSurgeonName(val);
                     }
-                    setAcknowledgeConflict(false);
                   }}
                   className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                 >
@@ -794,10 +749,7 @@ export function SurgeryModal({
                     value={surgeonName}
                     disabled={isReadOnly}
                     maxLength={LIMITS.surgeonNameMax}
-                    onChange={(e) => {
-                      setSurgeonName(e.target.value);
-                      setAcknowledgeConflict(false);
-                    }}
+                    onChange={(e) => setSurgeonName(e.target.value)}
                     placeholder="Type doctor name"
                     className="mt-2 w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                   />
@@ -836,7 +788,6 @@ export function SurgeryModal({
                       onClick={() => {
                         setTeamMode('assistant');
                         setDoctorProcedures([]);
-                        setAcknowledgeConflict(false);
                       }}
                       className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
                         teamMode === 'assistant'
@@ -868,7 +819,6 @@ export function SurgeryModal({
                             { surgeonName: secondDoc, procedure: 'FUE Chin' },
                           ];
                         });
-                        setAcknowledgeConflict(false);
                       }}
                       className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
                         teamMode === 'co_primary'
@@ -899,7 +849,6 @@ export function SurgeryModal({
                           setAssistantCustomMode(false);
                           setAssistantName(val);
                         }
-                        setAcknowledgeConflict(false);
                       }}
                       className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
                     >
@@ -917,10 +866,7 @@ export function SurgeryModal({
                         value={assistantName}
                         disabled={isReadOnly}
                         maxLength={LIMITS.assistantNameMax}
-                        onChange={(e) => {
-                          setAssistantName(e.target.value);
-                          setAcknowledgeConflict(false);
-                        }}
+                        onChange={(e) => setAssistantName(e.target.value)}
                         placeholder="Type assistant name"
                         className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
                       />
@@ -1023,10 +969,7 @@ export function SurgeryModal({
                   type="time"
                   value={startTime}
                   disabled={isReadOnly}
-                  onChange={(e) => {
-                    setStartTime(e.target.value);
-                    setAcknowledgeConflict(false);
-                  }}
+                  onChange={(e) => setStartTime(e.target.value)}
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                 />
                 {errors.startTime && <p className="mt-1 text-xs text-[#D92228]">{errors.startTime}</p>}
@@ -1039,10 +982,7 @@ export function SurgeryModal({
                 <select
                   value={durationMinutes}
                   disabled={isReadOnly}
-                  onChange={(e) => {
-                    setDurationMinutes(Number(e.target.value));
-                    setAcknowledgeConflict(false);
-                  }}
+                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
                   className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                 >
                   {DURATION_PRESETS.map((p) => (
@@ -1113,25 +1053,18 @@ export function SurgeryModal({
                   const sEnd = Math.min(closeMin, parseTimeToMinutes(s.startTime) + s.durationMinutes);
                   const left = Math.max(0, ((sStart - openMin) / spanMin) * 100);
                   const width = Math.max(2, ((sEnd - sStart) / spanMin) * 100);
-                  const isConflict = personnelConflicts.some((c) => c.surgery.id === s.id);
                   return (
                     <div
                       key={s.id}
                       title={`${s.patientName} · ${formatTimeRange(s.startTime, s.durationMinutes)} · ${s.surgeonName}`}
-                      className={`absolute top-0.5 bottom-0.5 rounded-sm ${
-                        isConflict ? 'bg-[#D92228]/70' : 'bg-[#64748B]/40'
-                      }`}
+                      className="absolute top-0.5 bottom-0.5 rounded-sm bg-[#64748B]/40"
                       style={{ left: `${left}%`, width: `${width}%` }}
                     />
                   );
                 })}
                 {TIME_REGEX.test(startTime) && status !== 'Cancelled' && (
                   <div
-                    className={`absolute top-0 bottom-0 border-2 rounded-sm ${
-                      personnelConflicts.length > 0
-                        ? 'border-[#D92228] bg-[#D92228]/15'
-                        : 'border-[#232C8A] bg-[#232C8A]/15'
-                    }`}
+                    className="absolute top-0 bottom-0 border-2 rounded-sm border-[#232C8A] bg-[#232C8A]/15"
                     style={{
                       left: `${Math.max(0, ((parseTimeToMinutes(startTime) - openMin) / spanMin) * 100)}%`,
                       width: `${Math.max(
@@ -1158,54 +1091,21 @@ export function SurgeryModal({
                 </div>
               ) : (
                 <ul className="mt-3 space-y-1.5 max-h-32 overflow-y-auto">
-                  {sameDaySurgeries.map((s) => {
-                    const hit = detectedConflicts.find((c) => c.surgery.id === s.id);
-                    return (
-                      <li
-                        key={s.id}
-                        className={`flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded border ${
-                          hit?.isPersonnelConflict
-                            ? 'bg-[#FEF2F2] border-[#F5C2C4] text-[#991B1B]'
-                            : 'bg-white border-[#E2E6EC] text-[#334155]'
-                        }`}
-                      >
-                        <span className="truncate">
-                          <span className="font-mono tabular-nums font-medium">
-                            {formatTimeRange(s.startTime, s.durationMinutes)}
-                          </span>{' '}
-                          · {s.patientName} ({formatProcedureShort(s.procedureType, s.procedureOther)})
-                        </span>
-                        <span className="shrink-0 font-medium">
-                          {hit?.isPersonnelConflict ? `${hit.reasons.join(' & ')} overlap` : s.surgeonName}
-                        </span>
-                      </li>
-                    );
-                  })}
+                  {sameDaySurgeries.map((s) => (
+                    <li
+                      key={s.id}
+                      className="flex items-center justify-between gap-2 text-xs px-2.5 py-1.5 rounded border bg-white border-[#E2E6EC] text-[#334155]"
+                    >
+                      <span className="truncate">
+                        <span className="font-mono tabular-nums font-medium">
+                          {formatTimeRange(s.startTime, s.durationMinutes)}
+                        </span>{' '}
+                        · {s.patientName} ({formatProcedureShort(s.procedureType, s.procedureOther)})
+                      </span>
+                      <span className="shrink-0 font-medium">{s.surgeonName}</span>
+                    </li>
+                  ))}
                 </ul>
-              )}
-
-              {personnelConflicts.length > 0 && !isReadOnly && (
-                <div className="mt-3 p-3 rounded-lg bg-[#FEF2F2] border border-[#F5C2C4]">
-                  <div className="flex items-start gap-2 text-xs text-[#991B1B]">
-                    <AlertTriangle className="w-4 h-4 text-[#D92228] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold">Potential double booking detected</p>
-                      <p className="mt-0.5">
-                        {personnelConflicts.map((c) => `${c.reasons.join('/')} overlaps with ${c.surgery.patientName} (${formatDuration(c.surgery.durationMinutes)})`).join('; ')}.
-                      </p>
-                    </div>
-                  </div>
-                  <label className="mt-2.5 flex items-center gap-2 text-xs text-[#7F1D1D] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={acknowledgeConflict}
-                      onChange={(e) => setAcknowledgeConflict(e.target.checked)}
-                      className="rounded border-[#D92228] text-[#D92228] focus:ring-[#D92228]"
-                    />
-                    <span>I have verified room & team availability and want to save this overlap.</span>
-                  </label>
-                  {errors.conflict && <p className="mt-1 text-xs text-[#D92228] font-medium">{errors.conflict}</p>}
-                </div>
               )}
             </div>
           </section>

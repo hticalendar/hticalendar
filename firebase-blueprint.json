@@ -322,6 +322,13 @@
             "Other"
           ]
         },
+        "procedureOther": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "graftCount": {
+          "type": "number"
+        },
         "status": {
           "type": "string",
           "enum": ["Scheduled", "Confirmed", "In Progress", "Completed", "Rescheduled", "Cancelled"]

@@ -81,8 +81,8 @@ import {
 import {
   buildConflictMap,
   buildSurgeryNotificationMessage,
-  detectConflicts,
   formatDuration,
+  formatProcedureDisplay,
   formatTimeRange,
   getAllDoctorProcedureSplits,
   getSurgeryAssignedDoctorNames,
@@ -127,6 +127,7 @@ function fixDoctorSpelling(value: string): string {
 }
 
 function slotToCalendarEntry(slot: PublicSlot): Surgery {
+  const procLabel = formatProcedureDisplay(slot.procedureType, slot.procedureOther || '');
   return {
     id: slot.id,
     surgeryDate: slot.surgeryDate,
@@ -134,16 +135,16 @@ function slotToCalendarEntry(slot: PublicSlot): Surgery {
     durationMinutes: slot.durationMinutes,
     surgeonName: fixDoctorSpelling(slot.surgeonName),
     procedureType: slot.procedureType,
-    procedureOther: '',
+    procedureOther: slot.procedureOther || '',
     doctorProcedures: slot.doctorProcedures || [],
     status: slot.status,
     cardColor: slot.cardColor || '',
-    patientName: 'Booked Slot',
+    patientName: procLabel,
     patientPhone: '',
     patientPhoneCountry: 'PK',
     referredBy: '',
     assistantName: '',
-    graftCount: 0,
+    graftCount: typeof slot.graftCount === 'number' ? slot.graftCount : 0,
     ratePerGraft: 0,
     totalCharges: 0,
     advancePayment: 0,
@@ -620,7 +621,11 @@ function ClinicApp() {
             durationMinutes: s.durationMinutes,
             surgeonName: nextSurgeon,
             procedureType: s.procedureType,
+            procedureOther: (s.procedureOther || '').slice(0, 160),
+            graftCount: Math.max(0, Math.min(50000, Number(s.graftCount) || 0)),
+            doctorProcedures: s.doctorProcedures || [],
             status: s.status,
+            cardColor: s.cardColor || '',
             updatedAt: serverTimestamp(),
           });
           ops += 2;
@@ -668,6 +673,8 @@ function ClinicApp() {
             cur.durationMinutes !== s.durationMinutes ||
             cur.surgeonName !== fixDoctorSpelling(s.surgeonName) ||
             cur.procedureType !== s.procedureType ||
+            (cur.procedureOther || '') !== (s.procedureOther || '') ||
+            (Number(cur.graftCount) || 0) !== (Number(s.graftCount) || 0) ||
             cur.status !== s.status ||
             (cur.cardColor || '') !== (s.cardColor || '') ||
             curSplit !== nextSplit
@@ -683,6 +690,8 @@ function ClinicApp() {
             durationMinutes: s.durationMinutes,
             surgeonName: fixDoctorSpelling(s.surgeonName),
             procedureType: s.procedureType,
+            procedureOther: (s.procedureOther || '').slice(0, 160),
+            graftCount: Math.max(0, Math.min(50000, Number(s.graftCount) || 0)),
             doctorProcedures: s.doctorProcedures || [],
             status: s.status,
             cardColor: s.cardColor || '',
@@ -711,6 +720,8 @@ function ClinicApp() {
           durationMinutes: s.durationMinutes,
           surgeonName: fixDoctorSpelling(s.surgeonName),
           procedureType: s.procedureType,
+          procedureOther: (s.procedureOther || '').slice(0, 160),
+          graftCount: Math.max(0, Math.min(50000, Number(s.graftCount) || 0)),
           doctorProcedures: s.doctorProcedures || [],
           status: s.status,
           cardColor: s.cardColor || '',
@@ -962,7 +973,11 @@ function ClinicApp() {
   };
 
   const tryAutoSendNotifications = useCallback(
-    async (surgery: Surgery, eventType: NotifyEventType) => {
+    async (
+      surgery: Surgery,
+      eventType: NotifyEventType,
+      options?: { silentIfUnconfigured?: boolean }
+    ) => {
       if (!user) return;
       const defaultDoctorNames = new Set(
         DEFAULT_CLINIC_DOCTORS.map((d) => d.name.trim().toLowerCase())
@@ -977,7 +992,8 @@ function ClinicApp() {
         });
       }
 
-      for (const docName of getSurgeryAssignedDoctorNames(surgery)) {
+      const assignedDoctors = getSurgeryAssignedDoctorNames(surgery);
+      for (const docName of assignedDoctors) {
         const key = docName.trim().toLowerCase();
         const match = effectiveSurgeons.find((sg) => sg.name.trim().toLowerCase() === key);
         const phone =
@@ -985,6 +1001,22 @@ function ClinicApp() {
           (defaultDoctorNames.has(key) ? DEFAULT_NOTIFY_PHONE : '');
         if (phone) {
           candidateRecipients.push({ role: 'Doctor', name: docName, phone });
+        }
+      }
+
+      // Include Assistant / Attendant if assigned for a shared procedure
+      const assistantClean = (surgery.assistantName || '').trim();
+      const assistantKey = assistantClean.toLowerCase();
+      if (
+        assistantClean &&
+        !assignedDoctors.some((d) => d.trim().toLowerCase() === assistantKey)
+      ) {
+        const match = effectiveSurgeons.find((sg) => sg.name.trim().toLowerCase() === assistantKey);
+        const phone =
+          (match?.phone || '').trim() ||
+          (defaultDoctorNames.has(assistantKey) ? DEFAULT_NOTIFY_PHONE : '');
+        if (phone) {
+          candidateRecipients.push({ role: 'Assistant', name: assistantClean, phone });
         }
       }
 
@@ -1018,11 +1050,13 @@ function ClinicApp() {
       const message = buildSurgeryNotificationMessage(surgery, eventType, settings.clinicName);
 
       if (recipients.length === 0) {
-        setNotifyState({
-          surgery,
-          eventType,
-          autoSendNote: 'No valid recipient phone numbers were found.',
-        });
+        if (!options?.silentIfUnconfigured) {
+          setNotifyState({
+            surgery,
+            eventType,
+            autoSendNote: 'No valid recipient phone numbers were found.',
+          });
+        }
         return;
       }
 
@@ -1047,9 +1081,15 @@ function ClinicApp() {
 
         if (res.ok && data?.configured && data?.ok) {
           const sent = data.sentCount ?? recipients.length;
-          showToast(`Auto-sent notification to ${sent} number${sent === 1 ? '' : 's'}`);
+          showToast(
+            eventType === 'reminder_2h'
+              ? `2-hour auto-reminder sent to ${sent} number${sent === 1 ? '' : 's'}`
+              : `Auto-sent notification to ${sent} number${sent === 1 ? '' : 's'}`
+          );
           return;
         }
+
+        if (options?.silentIfUnconfigured) return;
 
         const note =
           data?.configured === false
@@ -1057,6 +1097,7 @@ function ClinicApp() {
             : 'Could not auto-send via server right now.';
         setNotifyState({ surgery, eventType, autoSendNote: note });
       } catch {
+        if (options?.silentIfUnconfigured) return;
         setNotifyState({
           surgery,
           eventType,
@@ -1082,6 +1123,8 @@ function ClinicApp() {
         durationMinutes: payload.durationMinutes,
         surgeonName: payload.surgeonName,
         procedureType: payload.procedureType,
+        procedureOther: (payload.procedureOther || '').slice(0, 160),
+        graftCount: Math.max(0, Math.min(50000, Number(payload.graftCount) || 0)),
         doctorProcedures: payload.doctorProcedures || [],
         status: payload.status,
         cardColor: payload.cardColor || '',
@@ -1159,10 +1202,6 @@ function ClinicApp() {
 
   const handleQuickReschedule = async (surgery: Surgery, newDateStr: string) => {
     if (!canEdit || !userEmail) return;
-    const conflicts = detectConflicts(
-      { ...surgery, surgeryDate: newDateStr },
-      surgeries
-    ).filter((c) => c.isPersonnelConflict);
 
     const nextStatus =
       surgery.status === 'Scheduled' || surgery.status === 'Confirmed'
@@ -1183,6 +1222,8 @@ function ClinicApp() {
         durationMinutes: surgery.durationMinutes,
         surgeonName: surgery.surgeonName,
         procedureType: surgery.procedureType,
+        procedureOther: (surgery.procedureOther || '').slice(0, 160),
+        graftCount: Math.max(0, Math.min(50000, Number(surgery.graftCount) || 0)),
         doctorProcedures: surgery.doctorProcedures || [],
         status: nextStatus,
         cardColor: surgery.cardColor || '',
@@ -1195,14 +1236,7 @@ function ClinicApp() {
         surgeryDate: newDateStr,
         status: nextStatus,
       };
-      if (conflicts.length > 0) {
-        showToast(
-          `Moved to ${newDateStr} — overlap with ${conflicts[0].surgery.patientName}`,
-          'warning'
-        );
-      } else {
-        pushAppointmentToast(rescheduledSurgery, 'rescheduled');
-      }
+      pushAppointmentToast(rescheduledSurgery, 'rescheduled');
       void tryAutoSendNotifications(rescheduledSurgery, 'updated');
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `surgeries/${surgery.id}`);
@@ -1527,7 +1561,7 @@ function ClinicApp() {
             }
             onTwoHourAlert={(surgery, minsLeft, reminderTimeLabel) => {
               const doctorsLine = getAllDoctorProcedureSplits(surgery)
-                .map((d) => `${d.surgeonName} — ${d.procedure}`)
+                .map((d) => `${d.procedure} — ${d.surgeonName}`)
                 .join('\n');
               const whenText =
                 minsLeft <= 0
@@ -1535,11 +1569,14 @@ function ClinicApp() {
                   : minsLeft < 60
                   ? `Starts in ${minsLeft} min`
                   : `Starts in ${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m`;
+              const procTitle = `${formatProcedureDisplay(surgery.procedureType, surgery.procedureOther)}${
+                surgery.graftCount > 0 ? ` · ${surgery.graftCount.toLocaleString()} grafts` : ''
+              }`;
               pushToast({
                 id: `2h-${surgery.id}-${surgery.surgeryDate}-${surgery.startTime}`,
                 variant: 'reminder',
                 title: `2-Hour Reminder · ${whenText}`,
-                message: `${isVisitorMode ? 'Booked Surgery Slot' : surgery.patientName}\n${formatTimeRange(surgery.startTime, surgery.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
+                message: `${isVisitorMode ? procTitle : `${surgery.patientName}\n${procTitle}`}\n${formatTimeRange(surgery.startTime, surgery.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
                 meta: reminderTimeLabel
                   ? `Alert time: ${reminderTimeLabel} (2h before)`
                   : undefined,
@@ -1552,6 +1589,27 @@ function ClinicApp() {
                 secondaryActionLabel: 'View',
                 onSecondaryAction: () => setDetailsSurgery(surgery),
               });
+
+              // Also trigger automatic 2-hour-before WhatsApp/SMS send once per slot if server is configured
+              if (isAuthorized && canEdit) {
+                const autoKey = `2h-api:${surgery.id}:${surgery.surgeryDate}:${surgery.startTime}`;
+                try {
+                  const sentRaw = localStorage.getItem('hti-auto-2h-sent') || '[]';
+                  const sentList = new Set<string>(JSON.parse(sentRaw) as string[]);
+                  if (!sentList.has(autoKey)) {
+                    sentList.add(autoKey);
+                    localStorage.setItem(
+                      'hti-auto-2h-sent',
+                      JSON.stringify(Array.from(sentList).slice(-100))
+                    );
+                    void tryAutoSendNotifications(surgery, 'reminder_2h', {
+                      silentIfUnconfigured: true,
+                    });
+                  }
+                } catch {
+                  // Ignore storage access issues
+                }
+              }
             }}
             onViewTomorrow={(tomorrowDate) => {
               setSection('calendar');
