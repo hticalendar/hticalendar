@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CLINIC_WHATSAPP_DISPLAY,
+  CLINIC_WHATSAPP_PHONE,
   DEFAULT_CLINIC_DOCTORS,
   DEFAULT_NOTIFY_PHONE,
   type ClinicSettings,
@@ -168,6 +170,17 @@ export function NotifyModal({
           group: 'admin',
         });
       }
+    }
+
+    // 4. Official Clinic WhatsApp Desk (0321-5000242)
+    if (!shownAdminPhones.has(CLINIC_WHATSAPP_PHONE)) {
+      list.push({
+        id: 'clinic-whatsapp',
+        roleLabel: 'Clinic WA',
+        name: `HTI Official WhatsApp (${CLINIC_WHATSAPP_DISPLAY})`,
+        phone: CLINIC_WHATSAPP_PHONE,
+        group: 'admin',
+      });
     }
 
     return list;
@@ -360,9 +373,12 @@ export function NotifyModal({
                   <strong>{autoSendNote}</strong>{' '}
                 </>
               ) : null}
-              All registered numbers are ready below for instant 1-tap WhatsApp / SMS. To send
-              automatically in the background with zero popup when booking, add your Twilio or Meta
-              WhatsApp Business Cloud API keys in Vercel → Settings → Environment Variables.
+              All registered numbers (including Official Clinic WhatsApp{' '}
+              <strong>{CLINIC_WHATSAPP_DISPLAY}</strong>) are ready below for instant 1-tap WhatsApp
+              / SMS. To send automatically in the background from{' '}
+              <strong>{CLINIC_WHATSAPP_DISPLAY}</strong> with zero popup, register that number in
+              Meta WhatsApp Business Cloud API and add <code>WHATSAPP_CLOUD_TOKEN</code> +{' '}
+              <code>WHATSAPP_PHONE_NUMBER_ID</code> in Vercel → Settings → Environment Variables.
             </span>
           </div>
         </div>

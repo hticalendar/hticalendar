@@ -5,6 +5,7 @@ import {
   type CountryCode,
 } from 'libphonenumber-js';
 import {
+  CLINIC_WHATSAPP_DISPLAY,
   CURRENCY_META,
   type CurrencyCode,
   type ProcedureType,
@@ -472,6 +473,7 @@ export function buildSurgeryNotificationMessage(
   if (surgery.graftCount > 0) {
     lines.push(`Grafts: ${surgery.graftCount.toLocaleString()}`);
   }
+  lines.push(`WhatsApp: ${CLINIC_WHATSAPP_DISPLAY}`);
   lines.push(`Calendar: https://hticalendar.vercel.app`);
   return lines.join('\n');
 }

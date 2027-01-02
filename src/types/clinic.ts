@@ -221,6 +221,8 @@ export interface PublicSlot {
 }
 
 export const DEFAULT_NOTIFY_PHONE = '+923015654336';
+export const CLINIC_WHATSAPP_DISPLAY = '0321-5000242';
+export const CLINIC_WHATSAPP_PHONE = '+923215000242';
 
 export interface ClinicSettings {
   clinicName: string;

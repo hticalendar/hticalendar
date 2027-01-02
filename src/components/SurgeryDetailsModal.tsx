@@ -11,6 +11,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  CLINIC_WHATSAPP_DISPLAY,
+  CLINIC_WHATSAPP_PHONE,
   SURGEON_COLORS,
   type Surgeon,
   type Surgery,
@@ -24,6 +26,7 @@ import {
   getDisplayCaseId,
   toTitleCaseName,
   whatsappLink,
+  whatsappTextLink,
 } from '../lib/validation';
 
 interface SurgeryDetailsModalProps {
@@ -282,6 +285,25 @@ export function SurgeryDetailsModal({
               <Send className="w-3.5 h-3.5" />
               <span>Notify</span>
             </button>
+          )}
+
+          {visitorMode && (
+            <a
+              href={whatsappTextLink(
+                CLINIC_WHATSAPP_PHONE,
+                `Assalam-o-Alaikum, I would like information about HTI Hair Transplant Clinic (${procedureText}, ${surgery.surgeryDate}, ${formatTimeRange(
+                  surgery.startTime,
+                  surgery.durationMinutes
+                )}).`
+              )}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-[#15803D] hover:bg-[#166534] rounded-full shadow-xs transition-colors"
+              title={`Chat on WhatsApp: ${CLINIC_WHATSAPP_DISPLAY}`}
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>WhatsApp Clinic</span>
+            </a>
           )}
 
           {visitorMode && onSignIn && (

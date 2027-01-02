@@ -188,6 +188,8 @@ async function sendViaMetaWhatsApp(
 ): Promise<{ sentCount: number; failedCount: number }> {
   const token = (process.env.WHATSAPP_CLOUD_TOKEN || '').trim();
   const phoneId = (process.env.WHATSAPP_PHONE_NUMBER_ID || '').trim();
+  const templateName = (process.env.WHATSAPP_TEMPLATE_NAME || '').trim();
+  const templateLang = (process.env.WHATSAPP_TEMPLATE_LANG || 'en').trim();
 
   if (!token || !/^[0-9]{5,32}$/.test(phoneId)) {
     return { sentCount: 0, failedCount: phones.length };
@@ -199,6 +201,37 @@ async function sendViaMetaWhatsApp(
 
   for (const phone of phones) {
     const waDigits = phone.replace(/\D/g, '');
+    const payload = templateName
+      ? {
+          messaging_product: 'whatsapp',
+          to: waDigits,
+          type: 'template',
+          template: {
+            name: templateName,
+            language: { code: templateLang },
+            components: [
+              {
+                type: 'body',
+                parameters: [
+                  {
+                    type: 'text',
+                    text: message
+                      .replace(/[\r\n\t]+/g, ' | ')
+                      .replace(/ {2,}/g, ' ')
+                      .trim()
+                      .slice(0, 1024),
+                  },
+                ],
+              },
+            ],
+          },
+        }
+      : {
+          messaging_product: 'whatsapp',
+          to: waDigits,
+          type: 'text',
+          text: { body: message },
+        };
     try {
       const res = await fetch(endpoint, {
         method: 'POST',
@@ -206,12 +239,7 @@ async function sendViaMetaWhatsApp(
           Authorization: `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          messaging_product: 'whatsapp',
-          to: waDigits,
-          type: 'text',
-          text: { body: message },
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) sentCount += 1;
       else failedCount += 1;
