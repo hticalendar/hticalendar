@@ -763,12 +763,36 @@ export function CalendarViews({
     );
   }
 
-  // Time grid bounds for Week and Day views
-  const openHour = Math.max(0, Math.min(20, settings.openHour));
-  const closeHour = Math.max(openHour + 2, Math.min(24, settings.closeHour));
+  // Time grid bounds for Week and Day views — auto-expand to fit early/late surgeries accurately
+  const baseOpenHour = Math.max(0, Math.min(20, settings.openHour));
+  const baseCloseHour = Math.max(baseOpenHour + 2, Math.min(24, settings.closeHour));
+  const activeGridCases: Surgery[] = [];
+  if (mode === 'week') {
+    const ws = startOfWeek(currentDate, { weekStartsOn: 0 });
+    for (let i = 0; i < 7; i++) {
+      const ds = format(addDays(ws, i), 'yyyy-MM-dd');
+      for (const c of surgeriesByDate.get(ds) || []) activeGridCases.push(c);
+    }
+  } else {
+    const ds = format(currentDate, 'yyyy-MM-dd');
+    for (const c of surgeriesByDate.get(ds) || []) activeGridCases.push(c);
+  }
+  let openHour = baseOpenHour;
+  let closeHour = baseCloseHour;
+  for (const c of activeGridCases) {
+    const [hStr, mStr] = (c.startTime || '').split(':');
+    const sh = Number(hStr);
+    const sm = Number(mStr);
+    if (!Number.isFinite(sh) || !Number.isFinite(sm)) continue;
+    const startMin = sh * 60 + sm;
+    const endMin = startMin + Math.max(30, c.durationMinutes);
+    openHour = Math.min(openHour, Math.max(0, Math.floor(startMin / 60)));
+    closeHour = Math.max(closeHour, Math.min(24, Math.ceil(endMin / 60)));
+  }
   const hours = Array.from({ length: closeHour - openHour }, (_, i) => openHour + i);
   const gridHeight = hours.length * HOUR_HEIGHT;
   const startMinutesOfGrid = openHour * 60;
+  const endMinutesOfGrid = closeHour * 60;
 
   // ==================== WEEK VIEW ====================
   if (mode === 'week') {
@@ -1125,10 +1149,12 @@ export function CalendarViews({
                       ))}
 
                       {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
-                        const rawTop = ((startMin - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
-                        const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
+                        const visibleStart = Math.max(startMinutesOfGrid, startMin);
+                        const visibleEnd = Math.min(endMinutesOfGrid, endMin);
+                        const rawTop = ((visibleStart - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
+                        const rawHeight = ((visibleEnd - visibleStart) / 60) * HOUR_HEIGHT;
                         const top = Math.max(0, Math.min(gridHeight - 28, rawTop));
-                        const height = Math.max(44, Math.min(gridHeight - top, rawHeight));
+                        const height = Math.max(28, Math.min(gridHeight - top, rawHeight));
                         const widthPct = 100 / totalLanes;
                         const leftPct = lane * widthPct;
                         const palette = getAppointmentPalette(s, surgeons);
@@ -1224,7 +1250,14 @@ export function CalendarViews({
   // ==================== DAY VIEW ====================
   const dateStr = format(currentDate, 'yyyy-MM-dd');
   const dayCases = surgeriesByDate.get(dateStr) || [];
-  const positioned = layoutDaySurgeries(dayCases);
+  // Every surgery on this day gets its own clean side-by-side vertical lane (sorted by start time)
+  // so no horizontal block ever stretches across and collides with neighboring slots.
+  const dayLanes = dayCases.map((s, idx) => {
+    const [hStr, mStr] = (s.startTime || '09:00').split(':');
+    const startMin = (Number(hStr) || 0) * 60 + (Number(mStr) || 0);
+    const endMin = startMin + Math.max(30, s.durationMinutes);
+    return { surgery: s, startMin, endMin, lane: idx, totalLanes: dayCases.length };
+  });
 
   const compactHourLabel = (hour: number) => {
     const period = hour >= 12 ? 'PM' : 'AM';
@@ -1243,6 +1276,8 @@ export function CalendarViews({
 
   const MOBILE_HOUR_HEIGHT = 58;
   const mobileGridHeight = hours.length * MOBILE_HOUR_HEIGHT;
+  const mobileTimelineMinWidth =
+    dayCases.length >= 4 ? `${50 + dayCases.length * 114}px` : undefined;
 
   return (
     <div className="bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.09)]">
@@ -1281,11 +1316,11 @@ export function CalendarViews({
         </div>
       </div>
 
-      {/* MOBILE DAY VIEW: Unified timeline — each surgery appears ONCE (multi-doctor cases show all doctors inside one card; different simultaneous surgeries sit side-by-side) */}
-      <div className="md:hidden">
+      {/* MOBILE DAY VIEW: Side-by-side vertical columns — zero overlap between slots, 1 card per surgery */}
+      <div className="md:hidden overflow-x-auto">
         <div
           className="grid grid-cols-[50px_minmax(0,1fr)]"
-          style={{ height: mobileGridHeight }}
+          style={{ height: mobileGridHeight, minWidth: mobileTimelineMinWidth }}
         >
           <div className="relative bg-[#EFF5FC] border-r border-[#DCE7F6]">
             {hours.map((hour, idx) => (
@@ -1322,11 +1357,13 @@ export function CalendarViews({
               </div>
             )}
 
-            {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
-              const rawTop = ((startMin - startMinutesOfGrid) / 60) * MOBILE_HOUR_HEIGHT;
-              const rawHeight = ((endMin - startMin) / 60) * MOBILE_HOUR_HEIGHT;
+            {dayLanes.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
+              const visibleStart = Math.max(startMinutesOfGrid, startMin);
+              const visibleEnd = Math.min(endMinutesOfGrid, endMin);
+              const rawTop = ((visibleStart - startMinutesOfGrid) / 60) * MOBILE_HOUR_HEIGHT;
+              const rawHeight = ((visibleEnd - visibleStart) / 60) * MOBILE_HOUR_HEIGHT;
               const top = Math.max(0, Math.min(mobileGridHeight - 36, rawTop));
-              const height = Math.max(48, Math.min(mobileGridHeight - top, rawHeight));
+              const height = Math.max(40, Math.min(mobileGridHeight - top, rawHeight));
               const widthPct = 100 / totalLanes;
               const leftPct = lane * widthPct;
               const palette = getAppointmentPalette(s, surgeons);
@@ -1336,6 +1373,7 @@ export function CalendarViews({
               const endTimeStr = `${String(endHour % 24).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
               const hasSplits = hasMultiDoctorSplits(s);
               const isNarrow = totalLanes >= 2;
+              const isVeryNarrow = totalLanes >= 3;
               const procHeading = `${formatProcedureDisplay(s.procedureType, s.procedureOther)}${
                 s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''
               }`;
@@ -1349,8 +1387,8 @@ export function CalendarViews({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
                   }}
-                  className={`absolute box-border min-w-0 text-left rounded-2xl border ring-1 ring-white shadow-xs ${
-                    isNarrow ? 'px-2 py-1.5' : 'px-3 py-2.5'
+                  className={`absolute box-border min-w-0 text-left rounded-xl border ring-1 ring-white shadow-xs ${
+                    isVeryNarrow ? 'px-1.5 py-1.5' : isNarrow ? 'px-2 py-1.5' : 'px-3 py-2.5'
                   } overflow-hidden z-10 flex flex-col cursor-pointer active:brightness-95 transition-colors ${
                     isCancelled
                       ? 'bg-[#F3F5F9] border-[#CBD5E1] text-[#64748B] line-through'
@@ -1359,12 +1397,12 @@ export function CalendarViews({
                   style={{
                     top: top + 2,
                     height: height - 4,
-                    left: `calc(${leftPct}% + 3px)`,
-                    width: `calc(${widthPct}% - 6px)`,
+                    left: `calc(${leftPct}% + 2px)`,
+                    width: `calc(${widthPct}% - 4px)`,
                   }}
                 >
                   <div className={`flex items-center justify-between gap-1 font-mono tabular-nums font-bold leading-tight ${
-                    isNarrow ? 'text-[10px]' : 'text-[11.5px]'
+                    isVeryNarrow ? 'text-[9.5px]' : isNarrow ? 'text-[10px]' : 'text-[11.5px]'
                   }`}>
                     <span className="truncate">
                       {isNarrow
@@ -1378,37 +1416,45 @@ export function CalendarViews({
                           e.stopPropagation();
                           onEditSurgery(s);
                         }}
-                        className="p-1 rounded-full bg-white/85 text-[#0A2F7C] shrink-0"
+                        className="p-0.5 rounded-full bg-white/85 text-[#0A2F7C] shrink-0"
                         aria-label="Edit appointment"
                         title="Edit appointment"
                       >
-                        <Pencil className="w-3 h-3" />
+                        <Pencil className="w-2.5 h-2.5" />
                       </button>
                     )}
                   </div>
                   {!visitorMode && (
-                    <div className={`${isNarrow ? 'text-xs' : 'text-sm'} font-extrabold leading-tight mt-1 truncate`}>
+                    <div className={`${isVeryNarrow ? 'text-[10.5px]' : isNarrow ? 'text-xs' : 'text-sm'} font-extrabold leading-tight mt-0.5 truncate`}>
                       {s.patientName}
                     </div>
                   )}
                   <div className={`${
-                    isNarrow
+                    isVeryNarrow
+                      ? 'text-[10px]'
+                      : isNarrow
                       ? 'text-[11.5px]'
                       : visitorMode ? 'text-[14px]' : 'text-[13px]'
                   } font-extrabold leading-snug mt-0.5 break-words`}>
                     {procHeading}
                   </div>
-                  {height >= 72 && (hasSplits ? (
-                    <div className={`mt-1.5 bg-white/75 rounded-xl border border-white/90 ${isNarrow ? 'px-2 py-1.5' : 'px-2.5 py-2'}`}>
-                      {renderDoctorProcedureLines(s, surgeons, false)}
-                    </div>
+                  {height >= 64 && (hasSplits ? (
+                    isVeryNarrow ? (
+                      <div className="mt-1">
+                        {renderDoctorProcedureLines(s, surgeons, true)}
+                      </div>
+                    ) : (
+                      <div className={`mt-1.5 bg-white/75 rounded-xl border border-white/90 ${isNarrow ? 'px-2 py-1.5' : 'px-2.5 py-2'}`}>
+                        {renderDoctorProcedureLines(s, surgeons, false)}
+                      </div>
+                    )
                   ) : (
-                    <div className={`${isNarrow ? 'text-[10.5px]' : 'text-xs'} font-semibold opacity-95 leading-snug mt-1 break-words`}>
+                    <div className={`${isVeryNarrow ? 'text-[9.5px]' : isNarrow ? 'text-[10.5px]' : 'text-xs'} font-semibold opacity-95 leading-snug mt-1 break-words`}>
                       {s.surgeonName}
                     </div>
                   ))}
                   {height >= 120 && !visitorMode && (
-                    <div className={`${isNarrow ? 'text-[9.5px]' : 'text-[11px]'} font-mono tabular-nums font-semibold opacity-80 leading-tight mt-1.5 truncate`}>
+                    <div className={`${isNarrow ? 'text-[9px]' : 'text-[11px]'} font-mono tabular-nums font-semibold opacity-80 leading-tight mt-1.5 truncate`}>
                       {s.mrNumber ? `MR: ${s.mrNumber} · ` : ''}
                       {s.status}
                     </div>
@@ -1456,11 +1502,13 @@ export function CalendarViews({
               </div>
             ))}
 
-            {positioned.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
-              const rawTop = ((startMin - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
-              const rawHeight = ((endMin - startMin) / 60) * HOUR_HEIGHT;
+            {dayLanes.map(({ surgery: s, startMin, endMin, lane, totalLanes }) => {
+              const visibleStart = Math.max(startMinutesOfGrid, startMin);
+              const visibleEnd = Math.min(endMinutesOfGrid, endMin);
+              const rawTop = ((visibleStart - startMinutesOfGrid) / 60) * HOUR_HEIGHT;
+              const rawHeight = ((visibleEnd - visibleStart) / 60) * HOUR_HEIGHT;
               const top = Math.max(0, Math.min(gridHeight - 36, rawTop));
-              const height = Math.max(48, Math.min(gridHeight - top, rawHeight));
+              const height = Math.max(40, Math.min(gridHeight - top, rawHeight));
               const widthPct = 100 / totalLanes;
               const leftPct = lane * widthPct;
               const palette = getAppointmentPalette(s, surgeons);
