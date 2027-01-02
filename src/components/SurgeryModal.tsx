@@ -125,6 +125,7 @@ export function SurgeryModal({
 }: SurgeryModalProps) {
   const [caseId, setCaseId] = useState('');
   const [mrNumber, setMrNumber] = useState('');
+  const [mrManualEdit, setMrManualEdit] = useState(false);
   const [surgeryDate, setSurgeryDate] = useState(initialDate);
   const [startTime, setStartTime] = useState(initialTime || '09:00');
   const [durationMinutes, setDurationMinutes] = useState(settings.defaultDurationMinutes || 360);
@@ -140,6 +141,7 @@ export function SurgeryModal({
   const [assistantCustomMode, setAssistantCustomMode] = useState(false);
   const [procedureType, setProcedureType] = useState<ProcedureType>('FUE (Head / Scalp)');
   const [procedureOther, setProcedureOther] = useState('');
+  const [teamMode, setTeamMode] = useState<'assistant' | 'co_primary'>('assistant');
   const [doctorProcedures, setDoctorProcedures] = useState<DoctorProcedureItem[]>([]);
   const [status, setStatus] = useState<SurgeryStatus>('Scheduled');
   const [cardColor, setCardColor] = useState<SurgeonColorKey | ''>('');
@@ -167,6 +169,7 @@ export function SurgeryModal({
     if (editingSurgery) {
       setCaseId(getDisplayCaseId(editingSurgery));
       setMrNumber(editingSurgery.mrNumber || '');
+      setMrManualEdit(true);
       setSurgeryDate(editingSurgery.surgeryDate);
       setStartTime(editingSurgery.startTime);
       setDurationMinutes(editingSurgery.durationMinutes);
@@ -180,17 +183,21 @@ export function SurgeryModal({
       setAssistantName(editingSurgery.assistantName);
       setProcedureType(editingSurgery.procedureType);
       setProcedureOther(editingSurgery.procedureOther);
-      setDoctorProcedures(
-        editingSurgery.doctorProcedures ? editingSurgery.doctorProcedures.map((dp) => ({ ...dp })) : []
-      );
+      const existingSplits = editingSurgery.doctorProcedures
+        ? editingSurgery.doctorProcedures.map((dp) => ({ ...dp }))
+        : [];
+      setDoctorProcedures(existingSplits);
+      setTeamMode(existingSplits.length > 0 ? 'co_primary' : 'assistant');
       setStatus(editingSurgery.status);
       setCardColor(editingSurgery.cardColor || '');
       setGraftCount(String(editingSurgery.graftCount));
       setRemarks(editingSurgery.remarks);
     } else {
       setCaseId(generateCaseId(initialDate));
+      const hasPrefillMr = Boolean(prefillPatient?.mrNumber);
+      setMrManualEdit(hasPrefillMr);
       setMrNumber(
-        prefillPatient?.mrNumber
+        hasPrefillMr && prefillPatient?.mrNumber
           ? normalizeMrNumber(prefillPatient.mrNumber)
           : getNextMrNumber(allSurgeries, initialDate)
       );
@@ -216,6 +223,7 @@ export function SurgeryModal({
       setProcedureType('FUE (Head / Scalp)');
       setProcedureOther('');
       setDoctorProcedures([]);
+      setTeamMode('assistant');
       setStatus('Scheduled');
       setCardColor('');
       setGraftCount('2500');
@@ -252,11 +260,22 @@ export function SurgeryModal({
           durationMinutes,
           surgeonName,
           assistantName,
+          doctorProcedures,
           status,
         },
         allSurgeries
       ),
-    [editingSurgery?.id, surgeryDate, startTime, durationMinutes, surgeonName, assistantName, status, allSurgeries]
+    [
+      editingSurgery?.id,
+      surgeryDate,
+      startTime,
+      durationMinutes,
+      surgeonName,
+      assistantName,
+      doctorProcedures,
+      status,
+      allSurgeries,
+    ]
   );
 
   const personnelConflicts = useMemo(
@@ -267,7 +286,7 @@ export function SurgeryModal({
   const surgeonSuggestions = useMemo(() => {
     const names = new Set<string>();
     for (const s of surgeons) {
-      if (s.active && (s.kind === 'surgeon' || s.kind === 'both')) names.add(s.name);
+      if (s.active) names.add(s.name);
     }
     for (const c of allSurgeries) {
       if (c.surgeonName) names.add(c.surgeonName);
@@ -276,15 +295,20 @@ export function SurgeryModal({
   }, [surgeons, allSurgeries]);
 
   const assistantSuggestions = useMemo(() => {
+    const primaryKey = surgeonName.trim().toLowerCase();
     const names = new Set<string>();
     for (const s of surgeons) {
-      if (s.active && (s.kind === 'assistant' || s.kind === 'both')) names.add(s.name);
+      if (s.active && s.name.trim().toLowerCase() !== primaryKey) {
+        names.add(s.name);
+      }
     }
     for (const c of allSurgeries) {
-      if (c.assistantName) names.add(c.assistantName);
+      if (c.assistantName && c.assistantName.trim().toLowerCase() !== primaryKey) {
+        names.add(c.assistantName);
+      }
     }
     return Array.from(names);
-  }, [surgeons, allSurgeries]);
+  }, [surgeons, allSurgeries, surgeonName]);
 
   // Detect existing patient history matching phone ID
   const matchedPatientHistory = useMemo(() => {
@@ -311,9 +335,14 @@ export function SurgeryModal({
       nextErrors.patientPhone = 'Enter a valid international phone number including country code.';
     }
 
-    const normalizedMr = normalizeMrNumber(mrNumber);
-    if (normalizedMr && !MR_NUMBER_REGEX.test(normalizedMr)) {
-      nextErrors.mrNumber = 'Use format like 11938-2026 (number-year).';
+    const resolvedMr =
+      !editingSurgery && !mrManualEdit
+        ? getNextMrNumber(allSurgeries, surgeryDate)
+        : editingSurgery
+        ? normalizeMrNumber(mrNumber)
+        : normalizeMrNumber(mrNumber) || getNextMrNumber(allSurgeries, surgeryDate);
+    if (resolvedMr && !MR_NUMBER_REGEX.test(resolvedMr)) {
+      nextErrors.mrNumber = 'Use format like 11946-2027 (number-year).';
     }
 
     if (!surgeonName.trim()) nextErrors.surgeonName = 'Surgeon name is required.';
@@ -345,27 +374,52 @@ export function SurgeryModal({
     const { ok, normalizedPhone } = validate();
     if (!ok) return;
 
+    const finalMr =
+      !editingSurgery && !mrManualEdit
+        ? getNextMrNumber(allSurgeries, surgeryDate)
+        : editingSurgery
+        ? normalizeMrNumber(mrNumber)
+        : normalizeMrNumber(mrNumber) || getNextMrNumber(allSurgeries, surgeryDate);
+
+    const cleanDoctorProcedures =
+      teamMode === 'co_primary'
+        ? doctorProcedures
+            .map((dp) => ({
+              surgeonName: dp.surgeonName.trim().slice(0, LIMITS.surgeonNameMax),
+              procedure: dp.procedure.trim().slice(0, 100),
+            }))
+            .filter((dp) => dp.surgeonName && dp.procedure)
+            .sort((a, b) => {
+              const am = a.surgeonName.toLowerCase() === surgeonName.trim().toLowerCase() ? 0 : 1;
+              const bm = b.surgeonName.toLowerCase() === surgeonName.trim().toLowerCase() ? 0 : 1;
+              return am - bm;
+            })
+            .slice(0, 6)
+        : [];
+
+    const trimmedAssistant = assistantName.trim().slice(0, LIMITS.assistantNameMax);
+    const safeAssistant =
+      teamMode === 'co_primary' ||
+      !trimmedAssistant ||
+      trimmedAssistant.toLowerCase() === surgeonName.trim().toLowerCase()
+        ? ''
+        : trimmedAssistant;
+
     const payload: SurgeryFormPayload = {
       caseId: caseId || generateCaseId(surgeryDate),
-      mrNumber: normalizeMrNumber(mrNumber),
+      mrNumber: finalMr,
       surgeryDate,
       patientName: toTitleCaseName(patientName).slice(0, LIMITS.patientNameMax),
       patientPhone: normalizedPhone.e164,
       patientPhoneCountry: normalizedPhone.country,
       referredBy: referredBy.trim().slice(0, LIMITS.referredByMax),
       surgeonName: surgeonName.trim().slice(0, LIMITS.surgeonNameMax),
-      assistantName: assistantName.trim().slice(0, LIMITS.assistantNameMax),
+      assistantName: safeAssistant,
       startTime,
       durationMinutes: Math.max(LIMITS.durationMin, Math.min(LIMITS.durationMax, Math.round(durationMinutes))),
       procedureType,
       procedureOther: procedureType === 'Other' ? procedureOther.trim().slice(0, LIMITS.procedureOtherMax) : '',
-      doctorProcedures: doctorProcedures
-        .map((dp) => ({
-          surgeonName: dp.surgeonName.trim().slice(0, LIMITS.surgeonNameMax),
-          procedure: dp.procedure.trim().slice(0, 100),
-        }))
-        .filter((dp) => dp.surgeonName && dp.procedure)
-        .slice(0, 6),
+      doctorProcedures: cleanDoctorProcedures,
       status,
       cardColor,
       graftCount: Math.max(0, Math.round(parsedGrafts)),
@@ -494,34 +548,65 @@ export function SurgeryModal({
               </div>
 
               <div className="sm:col-span-2">
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-medium text-[#334155]">
-                    MR Number (Series)
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#334155]">
+                    <span>MR Number</span>
+                    {!editingSurgery && !mrManualEdit && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#DCEAFB] text-[#0A2F7C] text-[10px] font-bold">
+                        Auto
+                      </span>
+                    )}
                   </label>
                   {!isReadOnly && (
-                    <button
-                      type="button"
-                      onClick={() => setMrNumber(getNextMrNumber(allSurgeries, surgeryDate))}
-                      className="text-[11px] font-semibold text-[#0B358A] hover:underline"
-                    >
-                      Auto next ({getNextMrNumber(allSurgeries, surgeryDate)})
-                    </button>
+                    mrManualEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMrManualEdit(false);
+                          setMrNumber(getNextMrNumber(allSurgeries, surgeryDate));
+                        }}
+                        className="text-[11px] font-semibold text-[#0B358A] hover:underline"
+                      >
+                        Use Auto ({getNextMrNumber(allSurgeries, surgeryDate)})
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setMrManualEdit(true)}
+                        className="text-[11px] font-semibold text-[#5F769C] hover:text-[#0B358A] hover:underline"
+                      >
+                        Edit manually
+                      </button>
+                    )
                   )}
                 </div>
                 <input
                   type="text"
-                  value={mrNumber}
+                  value={
+                    !editingSurgery && !mrManualEdit
+                      ? getNextMrNumber(allSurgeries, surgeryDate)
+                      : mrNumber
+                  }
+                  readOnly={!editingSurgery && !mrManualEdit}
                   disabled={isReadOnly}
                   maxLength={20}
                   onChange={(e) => setMrNumber(e.target.value)}
                   onBlur={() => {
-                    if (mrNumber.trim()) setMrNumber(normalizeMrNumber(mrNumber));
+                    if (mrManualEdit && mrNumber.trim()) {
+                      setMrNumber(normalizeMrNumber(mrNumber));
+                    }
                   }}
-                  placeholder="e.g. 11938-2026"
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums font-semibold text-[#0B358A] bg-[#F8FBFF] border border-[#DCE7F6] rounded-lg focus:outline-none focus:border-[#0B358A] disabled:bg-[#F6F7F9]"
+                  placeholder="11946-2027"
+                  className={`w-full px-3 py-2 text-sm font-mono tabular-nums font-bold text-[#0B358A] border border-[#DCE7F6] rounded-lg focus:outline-none focus:border-[#0B358A] disabled:bg-[#F6F7F9] ${
+                    !editingSurgery && !mrManualEdit
+                      ? 'bg-[#EEF4FC] cursor-default'
+                      : 'bg-[#F8FBFF]'
+                  }`}
                 />
                 <p className="mt-1 text-[11px] text-[#6E82A4]">
-                  Sequential folder ID format (e.g. 11938-2026, 11939-2026). Leave as-is or edit manually.
+                  {!editingSurgery && !mrManualEdit
+                    ? 'Automatically increases by +1 for every new appointment — no need to type it.'
+                    : 'Manual mode enabled (format: number-year, e.g. 11946-2027).'}
                 </p>
                 {errors.mrNumber && <p className="mt-1 text-xs text-[#D92228]">{errors.mrNumber}</p>}
               </div>
@@ -673,7 +758,7 @@ export function SurgeryModal({
             <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-[#334155] mb-1.5">
-                  Surgeon <span className="text-[#D92228]">*</span>
+                  Primary Doctor <span className="text-[#D92228]">*</span>
                 </label>
                 <select
                   value={
@@ -695,7 +780,7 @@ export function SurgeryModal({
                   }}
                   className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                 >
-                  <option value="">Select surgeon...</option>
+                  <option value="">Select doctor...</option>
                   {surgeonSuggestions.map((name) => (
                     <option key={name} value={name}>
                       {name}
@@ -713,7 +798,7 @@ export function SurgeryModal({
                       setSurgeonName(e.target.value);
                       setAcknowledgeConflict(false);
                     }}
-                    placeholder="Type surgeon name"
+                    placeholder="Type doctor name"
                     className="mt-2 w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                   />
                 )}
@@ -722,49 +807,211 @@ export function SurgeryModal({
 
               <div>
                 <label className="block text-xs font-medium text-[#334155] mb-1.5">
-                  Assistant / Co-Surgeon
+                  Overall Procedure Type <span className="text-[#D92228]">*</span>
                 </label>
                 <select
-                  value={
-                    assistantCustomMode || (assistantName && !assistantSuggestions.includes(assistantName))
-                      ? '__custom__'
-                      : assistantName
-                  }
+                  value={procedureType}
                   disabled={isReadOnly}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === '__custom__') {
-                      setAssistantCustomMode(true);
-                      if (assistantSuggestions.includes(assistantName)) setAssistantName('');
-                    } else {
-                      setAssistantCustomMode(false);
-                      setAssistantName(val);
-                    }
-                    setAcknowledgeConflict(false);
-                  }}
+                  onChange={(e) => setProcedureType(e.target.value as ProcedureType)}
                   className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
                 >
-                  <option value="">None / Select...</option>
-                  {assistantSuggestions.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
+                  {PROCEDURE_TYPES.map((proc) => (
+                    <option key={proc} value={proc}>
+                      {proc}
                     </option>
                   ))}
-                  <option value="__custom__">Other (Enter manually)</option>
                 </select>
-                {(assistantCustomMode || (assistantName && !assistantSuggestions.includes(assistantName))) && (
-                  <input
-                    type="text"
-                    value={assistantName}
-                    disabled={isReadOnly}
-                    maxLength={LIMITS.assistantNameMax}
-                    onChange={(e) => {
-                      setAssistantName(e.target.value);
-                      setAcknowledgeConflict(false);
-                    }}
-                    placeholder="Type assistant or co-surgeon name"
-                    className="mt-2 w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
-                  />
+              </div>
+
+              {/* Clean 2-Mode Choice for Second Doctor: Assistant vs Separate Primary Doctor */}
+              <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#F4F8FE] border border-[#D4E3F6] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#0A2F7C]">
+                    Second Doctor Role
+                  </div>
+                  <div className="inline-flex p-0.5 rounded-full bg-white border border-[#C5D8F2]">
+                    <button
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={() => {
+                        setTeamMode('assistant');
+                        setDoctorProcedures([]);
+                        setAcknowledgeConflict(false);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                        teamMode === 'assistant'
+                          ? 'bg-[#0A2F7C] text-white'
+                          : 'text-[#3C5682] hover:text-[#0A2F7C]'
+                      }`}
+                    >
+                      As Assistant
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={() => {
+                        setTeamMode('co_primary');
+                        setAssistantName('');
+                        setDoctorProcedures((prev) => {
+                          if (prev.length > 0) return prev;
+                          const firstDoc = surgeonName || surgeonSuggestions[0] || '';
+                          const secondDoc =
+                            surgeonSuggestions.find(
+                              (nm) => nm.trim().toLowerCase() !== firstDoc.trim().toLowerCase()
+                            ) || '';
+                          const primaryProc =
+                            procedureType === 'FUT + Chin' || procedureType === 'FUT + FUE'
+                              ? 'FUT'
+                              : procedureType;
+                          return [
+                            { surgeonName: firstDoc, procedure: primaryProc },
+                            { surgeonName: secondDoc, procedure: 'FUE Chin' },
+                          ];
+                        });
+                        setAcknowledgeConflict(false);
+                      }}
+                      className={`px-3 py-1 rounded-full text-[11px] font-bold transition-colors ${
+                        teamMode === 'co_primary'
+                          ? 'bg-[#0A2F7C] text-white'
+                          : 'text-[#3C5682] hover:text-[#0A2F7C]'
+                      }`}
+                    >
+                      As Primary Doctor
+                    </button>
+                  </div>
+                </div>
+
+                {teamMode === 'assistant' ? (
+                  <div className="space-y-1.5">
+                    <select
+                      value={
+                        assistantCustomMode || (assistantName && !assistantSuggestions.includes(assistantName))
+                          ? '__custom__'
+                          : assistantName
+                      }
+                      disabled={isReadOnly}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__custom__') {
+                          setAssistantCustomMode(true);
+                          if (assistantSuggestions.includes(assistantName)) setAssistantName('');
+                        } else {
+                          setAssistantCustomMode(false);
+                          setAssistantName(val);
+                        }
+                        setAcknowledgeConflict(false);
+                      }}
+                      className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
+                    >
+                      <option value="">None (Solo Primary Doctor)</option>
+                      {assistantSuggestions.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                      <option value="__custom__">Other (Enter manually)</option>
+                    </select>
+                    {(assistantCustomMode || (assistantName && !assistantSuggestions.includes(assistantName))) && (
+                      <input
+                        type="text"
+                        value={assistantName}
+                        disabled={isReadOnly}
+                        maxLength={LIMITS.assistantNameMax}
+                        onChange={(e) => {
+                          setAssistantName(e.target.value);
+                          setAcknowledgeConflict(false);
+                        }}
+                        placeholder="Type assistant name"
+                        className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
+                      />
+                    )}
+                    <p className="text-[11px] text-[#3C5682]">
+                      Any doctor can be selected as Assistant for the same procedure.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] text-[#3C5682]">
+                        No Assistant role — each doctor is listed as a <strong>Primary Doctor</strong> for their own part (e.g. FUT — Dr. Humayun, FUE Chin — Dr. Shahrukh).
+                      </p>
+                      {!isReadOnly && doctorProcedures.length < 6 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDoctorProcedures((prev) => [
+                              ...prev,
+                              {
+                                surgeonName:
+                                  surgeonSuggestions.find(
+                                    (nm) => !prev.some((p) => p.surgeonName === nm)
+                                  ) || '',
+                                procedure: 'FUE Chin',
+                              },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#0A2F7C] bg-white border border-[#C5D8F2] hover:bg-[#E8F1FC] rounded-full transition-colors whitespace-nowrap"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add Primary Doctor</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {doctorProcedures.map((item, idx) => (
+                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
+                        <select
+                          value={item.surgeonName}
+                          disabled={isReadOnly}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDoctorProcedures((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, surgeonName: val } : row))
+                            );
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs font-semibold text-[#0C2046] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
+                        >
+                          <option value="">Select Primary Doctor...</option>
+                          {surgeonSuggestions.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+
+                        <select
+                          value={item.procedure}
+                          disabled={isReadOnly}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDoctorProcedures((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, procedure: val } : row))
+                            );
+                          }}
+                          className="w-full px-2.5 py-1.5 text-xs font-medium text-[#0C2046] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
+                        >
+                          {PROCEDURE_TYPES.map((proc) => (
+                            <option key={proc} value={proc}>
+                              {proc}
+                            </option>
+                          ))}
+                        </select>
+
+                        {!isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDoctorProcedures((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1.5 text-[#B4232C] hover:bg-[#FEE2E2] rounded-lg justify-self-end"
+                            aria-label="Remove doctor procedure"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
 
@@ -807,123 +1054,6 @@ export function SurgeryModal({
                 <p className="mt-1 text-[11px] font-mono tabular-nums text-[#586276]">
                   Ends around {TIME_REGEX.test(startTime) ? formatTimeRange(startTime, durationMinutes).split(' – ')[1] : '--'}
                 </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#334155] mb-1.5">
-                  Procedure Type <span className="text-[#D92228]">*</span>
-                </label>
-                <select
-                  value={procedureType}
-                  disabled={isReadOnly}
-                  onChange={(e) => setProcedureType(e.target.value as ProcedureType)}
-                  className="w-full px-3 py-2 text-sm text-[#181E2E] bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
-                >
-                  {PROCEDURE_TYPES.map((proc) => (
-                    <option key={proc} value={proc}>
-                      {proc}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Multi-Doctor Procedure Split (e.g. FUT by Dr. Humayun, FUE Chin by Dr. Zehra) */}
-              <div className="sm:col-span-2 p-3.5 rounded-xl bg-[#F4F8FE] border border-[#D4E3F6] space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-bold text-[#0A2F7C]">
-                      Split Procedures Across Primary Doctors (Optional)
-                    </div>
-                    <p className="text-[11px] text-[#3C5682]">
-                      Example: Dr. M Humayun Mohmand → FUT, and Dr. Zehra Aslam → FUE Chin.
-                    </p>
-                  </div>
-                  {!isReadOnly && doctorProcedures.length < 6 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDoctorProcedures((prev) => [
-                          ...prev,
-                          {
-                            surgeonName:
-                              prev.length === 0 && surgeonName
-                                ? surgeonName
-                                : surgeonSuggestions.find(
-                                    (nm) => !prev.some((p) => p.surgeonName === nm)
-                                  ) || '',
-                            procedure: prev.length === 0 ? procedureType : 'FUE Chin',
-                          },
-                        ])
-                      }
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold text-[#0A2F7C] bg-white border border-[#C5D8F2] hover:bg-[#E8F1FC] rounded-full transition-colors whitespace-nowrap"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Add Doctor</span>
-                    </button>
-                  )}
-                </div>
-
-                {doctorProcedures.length > 0 && (
-                  <div className="space-y-2">
-                    {doctorProcedures.map((item, idx) => (
-                      <div key={idx} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-center">
-                        <select
-                          value={item.surgeonName}
-                          disabled={isReadOnly}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setDoctorProcedures((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, surgeonName: val } : row))
-                            );
-                          }}
-                          className="w-full px-2.5 py-1.5 text-xs font-semibold text-[#0C2046] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
-                        >
-                          <option value="">Select Doctor...</option>
-                          {surgeonSuggestions.map((name) => (
-                            <option key={name} value={name}>
-                              {name}
-                            </option>
-                          ))}
-                        </select>
-
-                        <select
-                          value={
-                            PROCEDURE_TYPES.includes(item.procedure as ProcedureType)
-                              ? item.procedure
-                              : item.procedure
-                          }
-                          disabled={isReadOnly}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setDoctorProcedures((prev) =>
-                              prev.map((row, i) => (i === idx ? { ...row, procedure: val } : row))
-                            );
-                          }}
-                          className="w-full px-2.5 py-1.5 text-xs font-medium text-[#0C2046] bg-white border border-[#C5D8F2] rounded-lg focus:outline-none focus:border-[#0A2F7C] disabled:bg-[#F6F7F9]"
-                        >
-                          {PROCEDURE_TYPES.map((proc) => (
-                            <option key={proc} value={proc}>
-                              {proc}
-                            </option>
-                          ))}
-                        </select>
-
-                        {!isReadOnly && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDoctorProcedures((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            className="p-1.5 text-[#B4232C] hover:bg-[#FEE2E2] rounded-lg justify-self-end"
-                            aria-label="Remove doctor procedure"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
 
               <div>

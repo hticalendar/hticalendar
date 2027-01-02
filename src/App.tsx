@@ -57,6 +57,7 @@ import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_CLINIC_DOCTORS,
   DEFAULT_CLINIC_SETTINGS,
+  DEFAULT_NOTIFY_PHONE,
   SURGEON_COLORS,
   SURGEON_COLOR_KEYS,
   type AppSection,
@@ -79,10 +80,15 @@ import {
 } from './lib/firebase';
 import {
   buildConflictMap,
+  buildSurgeryNotificationMessage,
   detectConflicts,
   formatDuration,
   formatTimeRange,
+  getAllDoctorProcedureSplits,
+  getSurgeryAssignedDoctorNames,
+  getTwoHourReminderTime,
   normalizeEmail,
+  type NotifyEventType,
 } from './lib/validation';
 import { exportSurgeriesExcel } from './lib/exportExcel';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -90,6 +96,7 @@ import { BrandLogo } from './components/LoginScreen';
 import { CalendarViews } from './components/CalendarViews';
 import { SurgeryModal, type SurgeryFormPayload } from './components/SurgeryModal';
 import { SurgeryDetailsModal } from './components/SurgeryDetailsModal';
+import { NotifyModal } from './components/NotifyModal';
 import { DoctorStatsModal } from './components/DoctorStatsModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { PatientLookupModal } from './components/PatientLookupModal';
@@ -99,13 +106,9 @@ import { TeamAccessView } from './components/TeamAccessView';
 import { SettingsView } from './components/SettingsView';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { TomorrowNotifications } from './components/TomorrowNotifications';
+import { ToastContainer, type AppToast } from './components/ToastContainer';
 import { LoginModal } from './components/LoginModal';
 import { DateJumpPicker } from './components/DateJumpPicker';
-
-interface ToastState {
-  message: string;
-  tone: 'info' | 'warning';
-}
 
 interface PrefillPatient {
   name: string;
@@ -200,17 +203,73 @@ function ClinicApp() {
   const [searchQuery, setSearchQuery] = useState('');
 
   const [detailsSurgery, setDetailsSurgery] = useState<Surgery | null>(null);
+  const [notifyState, setNotifyState] = useState<{
+    surgery: Surgery;
+    eventType: NotifyEventType;
+    autoSendNote?: string | null;
+  } | null>(null);
   const [doctorStatsOpen, setDoctorStatsOpen] = useState(false);
   const [statsInitialDoctor, setStatsInitialDoctor] = useState('');
   const [refreshing, setRefreshing] = useState(false);
-  const [toast, setToast] = useState<ToastState | null>(null);
+  const [toasts, setToasts] = useState<AppToast[]>([]);
 
-  const showToast = useCallback((message: string, tone: 'info' | 'warning' = 'info') => {
-    setToast({ message, tone });
-    setTimeout(() => {
-      setToast((prev) => (prev?.message === message ? null : prev));
-    }, 3600);
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
+
+  const pushToast = useCallback((toast: Omit<AppToast, 'id'> & { id?: string }) => {
+    const id = toast.id || `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => {
+      const filtered = prev.filter((item) => item.id !== id);
+      return [{ ...toast, id }, ...filtered].slice(0, 4);
+    });
+  }, []);
+
+  const showToast = useCallback(
+    (message: string, tone: 'info' | 'warning' = 'info') => {
+      pushToast({
+        variant: tone === 'warning' ? 'warning' : 'success',
+        title: tone === 'warning' ? 'Notice' : 'HTI Calendar',
+        message,
+        timeLabel: 'Just now',
+        durationMs: 4200,
+      });
+    },
+    [pushToast]
+  );
+
+  const pushAppointmentToast = useCallback(
+    (surgery: Surgery, eventType: 'booked' | 'updated' | 'rescheduled') => {
+      const doctorsLine = getAllDoctorProcedureSplits(surgery)
+        .map((d) => `${d.surgeonName} — ${d.procedure}`)
+        .join('\n');
+      const alertTime = getTwoHourReminderTime(surgery.startTime);
+      const title =
+        eventType === 'booked'
+          ? 'Appointment Booked'
+          : eventType === 'rescheduled'
+          ? 'Appointment Rescheduled'
+          : 'Appointment Updated';
+      pushToast({
+        id: `appt-${surgery.id}-${eventType}`,
+        variant: eventType === 'booked' ? 'success' : 'info',
+        title,
+        message: `${surgery.patientName}${surgery.mrNumber ? ` (MR ${surgery.mrNumber})` : ''}\n${surgery.surgeryDate} · ${formatTimeRange(surgery.startTime, surgery.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
+        meta: alertTime ? `2-hour reminder set for ${alertTime}` : undefined,
+        timeLabel: 'Just now',
+        durationMs: 8500,
+        actionLabel: 'Notify',
+        onAction: () =>
+          setNotifyState({
+            surgery,
+            eventType: eventType === 'booked' ? 'booked' : 'updated',
+          }),
+        secondaryActionLabel: 'View',
+        onSecondaryAction: () => setDetailsSurgery(surgery),
+      });
+    },
+    [pushToast]
+  );
 
   useEffect(() => {
     testConnection();
@@ -269,12 +328,24 @@ function ClinicApp() {
   const userEmail = user?.email ? normalizeEmail(user.email) : '';
   const isVerifiedBootstrappedAdmin =
     Boolean(user?.emailVerified) && userEmail === BOOTSTRAPPED_ADMIN_EMAIL;
+  const isPrimaryAdmin = isVerifiedBootstrappedAdmin;
 
-  // Resolve staff access for signed-in verified user
+  // Resolve staff access for signed-in user — immediately sign out unauthorized accounts
   useEffect(() => {
     if (!authReady || !user || !userEmail) return;
 
     if (!user.emailVerified) {
+      if (userEmail !== BOOTSTRAPPED_ADMIN_EMAIL) {
+        setMyStaffRecord(null);
+        setRoleLoading(false);
+        setAccessChecked(true);
+        void signOut(auth);
+        showToast(
+          `Access denied. Only ${BOOTSTRAPPED_ADMIN_EMAIL} or approved staff can log in.`,
+          'warning'
+        );
+        return;
+      }
       setMyStaffRecord(null);
       setRoleLoading(false);
       setAccessChecked(true);
@@ -292,7 +363,17 @@ function ClinicApp() {
         if (cancelled) return;
 
         if (snap.exists()) {
-          setMyStaffRecord(snap.data() as StaffMember);
+          const data = snap.data() as StaffMember;
+          if (data.active || isVerifiedBootstrappedAdmin) {
+            setMyStaffRecord(data);
+          } else {
+            setMyStaffRecord(null);
+            await signOut(auth);
+            showToast(
+              `Access revoked for ${userEmail}. Contact ${BOOTSTRAPPED_ADMIN_EMAIL}.`,
+              'warning'
+            );
+          }
         } else if (isVerifiedBootstrappedAdmin) {
           const payload: StaffMember = {
             email: userEmail,
@@ -309,6 +390,11 @@ function ClinicApp() {
           if (!cancelled) setMyStaffRecord(payload);
         } else {
           setMyStaffRecord(null);
+          await signOut(auth);
+          showToast(
+            `Access denied for ${userEmail}. Only ${BOOTSTRAPPED_ADMIN_EMAIL} or approved staff can sign in.`,
+            'warning'
+          );
         }
       } catch (error) {
         if (!cancelled) {
@@ -321,7 +407,12 @@ function ClinicApp() {
               addedByEmail: userEmail,
             });
           } else {
-            handleFirestoreError(error, OperationType.GET, `staff/${userEmail}`);
+            setMyStaffRecord(null);
+            await signOut(auth);
+            showToast(
+              `Access denied. Only ${BOOTSTRAPPED_ADMIN_EMAIL} or approved staff can sign in.`,
+              'warning'
+            );
           }
         }
       } finally {
@@ -336,7 +427,7 @@ function ClinicApp() {
     return () => {
       cancelled = true;
     };
-  }, [authReady, user, userEmail, isVerifiedBootstrappedAdmin, authRefreshKey]);
+  }, [authReady, user, userEmail, isVerifiedBootstrappedAdmin, authRefreshKey, showToast]);
 
   const effectiveRole: StaffRole | null = isVerifiedBootstrappedAdmin
     ? 'admin'
@@ -417,7 +508,21 @@ function ClinicApp() {
     const unsubSettings = onSnapshot(
       doc(db, 'settings', 'clinic'),
       (snap) => {
-        if (snap.exists()) setSettings(snap.data() as ClinicSettings);
+        if (snap.exists()) {
+          const data = snap.data() as Partial<ClinicSettings>;
+          setSettings({
+            ...DEFAULT_CLINIC_SETTINGS,
+            ...data,
+            adminNotifyPhone1:
+              data.adminNotifyPhone1 !== undefined
+                ? data.adminNotifyPhone1
+                : DEFAULT_NOTIFY_PHONE,
+            adminNotifyPhone2:
+              data.adminNotifyPhone2 !== undefined
+                ? data.adminNotifyPhone2
+                : DEFAULT_NOTIFY_PHONE,
+          });
+        }
       },
       (error) => handleFirestoreError(error, OperationType.GET, 'settings/clinic')
     );
@@ -429,9 +534,9 @@ function ClinicApp() {
     };
   }, [authReady, user, isAuthorized]);
 
-  // Admin-only staff list listener
+  // Primary Admin-only (hticalendar20@gmail.com) staff list listener
   useEffect(() => {
-    if (!authReady || !user || !isAdmin) {
+    if (!authReady || !user || !isPrimaryAdmin) {
       setStaffList([]);
       return;
     }
@@ -442,7 +547,7 @@ function ClinicApp() {
       (error) => handleFirestoreError(error, OperationType.LIST, 'staff')
     );
     return unsub;
-  }, [authReady, user, isAdmin]);
+  }, [authReady, user, isPrimaryAdmin]);
 
   // Automatically correct any previously saved "Momin" records to "Mohmand" across Firestore
   const mohmandAttemptedRef = useRef<Set<string>>(new Set());
@@ -755,8 +860,11 @@ function ClinicApp() {
     return { map, total, periodLabel };
   }, [calendarEntries, calendarMode, currentDate]);
 
-  // Merge saved Firestore surgeons with the clinic's 3 default doctors so they are always selectable & color-coded
+  // Merge saved Firestore surgeons with the clinic's 3 default doctors so they are always selectable, color-coded & have notification phones
   const effectiveSurgeons = useMemo<Surgeon[]>(() => {
+    const defaultPhoneMap = new Map(
+      DEFAULT_CLINIC_DOCTORS.map((d) => [d.name.trim().toLowerCase(), d.phone])
+    );
     const existingNames = new Set(surgeons.map((s) => s.name.trim().toLowerCase()));
     const defaults: Surgeon[] = DEFAULT_CLINIC_DOCTORS.filter(
       (d) => !existingNames.has(d.name.trim().toLowerCase())
@@ -766,9 +874,14 @@ function ClinicApp() {
       active: true,
       createdByUid: 'default',
     }));
-    const saved = surgeons.map((s) =>
-      s.colorKey ? s : { ...s, colorKey: doctorColorOverrides[s.id] || 'indigo' }
-    );
+    const saved = surgeons.map((s) => {
+      const defaultPhone = defaultPhoneMap.get(s.name.trim().toLowerCase());
+      return {
+        ...s,
+        phone: (s.phone || '').trim() || defaultPhone || '',
+        colorKey: s.colorKey || doctorColorOverrides[s.id] || 'indigo',
+      };
+    });
     return [...saved, ...defaults];
   }, [surgeons, doctorColorOverrides]);
 
@@ -785,6 +898,7 @@ function ClinicApp() {
         batch.set(doc(db, 'surgeons', d.id), {
           name: d.name,
           title: d.title,
+          phone: d.phone,
           kind: d.kind,
           colorKey: d.colorKey,
           active: true,
@@ -847,6 +961,112 @@ function ClinicApp() {
     setModalOpen(true);
   };
 
+  const tryAutoSendNotifications = useCallback(
+    async (surgery: Surgery, eventType: NotifyEventType) => {
+      if (!user) return;
+      const defaultDoctorNames = new Set(
+        DEFAULT_CLINIC_DOCTORS.map((d) => d.name.trim().toLowerCase())
+      );
+
+      const candidateRecipients: Array<{ role: string; name: string; phone: string }> = [];
+      if (surgery.patientPhone?.trim()) {
+        candidateRecipients.push({
+          role: 'Patient',
+          name: surgery.patientName || 'Patient',
+          phone: surgery.patientPhone.trim(),
+        });
+      }
+
+      for (const docName of getSurgeryAssignedDoctorNames(surgery)) {
+        const key = docName.trim().toLowerCase();
+        const match = effectiveSurgeons.find((sg) => sg.name.trim().toLowerCase() === key);
+        const phone =
+          (match?.phone || '').trim() ||
+          (defaultDoctorNames.has(key) ? DEFAULT_NOTIFY_PHONE : '');
+        if (phone) {
+          candidateRecipients.push({ role: 'Doctor', name: docName, phone });
+        }
+      }
+
+      const adminPhone1 = (settings.adminNotifyPhone1 ?? DEFAULT_NOTIFY_PHONE).trim();
+      const adminPhone2 = (settings.adminNotifyPhone2 ?? DEFAULT_NOTIFY_PHONE).trim();
+      if (adminPhone1) {
+        candidateRecipients.push({ role: 'Admin 1', name: 'HTI Admin 1', phone: adminPhone1 });
+      }
+      if (adminPhone2) {
+        candidateRecipients.push({ role: 'Admin 2', name: 'HTI Admin 2', phone: adminPhone2 });
+      }
+      if (isPrimaryAdmin) {
+        for (const admin of staffList.filter((m) => m.active && m.role === 'admin')) {
+          if (admin.phone?.trim()) {
+            candidateRecipients.push({
+              role: 'Admin',
+              name: admin.name || admin.email,
+              phone: admin.phone.trim(),
+            });
+          }
+        }
+      }
+
+      const uniqueByPhone = new Map<string, { role: string; name: string; phone: string }>();
+      for (const r of candidateRecipients) {
+        if (!uniqueByPhone.has(r.phone)) {
+          uniqueByPhone.set(r.phone, r);
+        }
+      }
+      const recipients = Array.from(uniqueByPhone.values());
+      const message = buildSurgeryNotificationMessage(surgery, eventType, settings.clinicName);
+
+      if (recipients.length === 0) {
+        setNotifyState({
+          surgery,
+          eventType,
+          autoSendNote: 'No valid recipient phone numbers were found.',
+        });
+        return;
+      }
+
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch('/api/notify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ recipients, message }),
+        });
+
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          configured?: boolean;
+          sentCount?: number;
+          failedCount?: number;
+          reason?: string;
+        } | null;
+
+        if (res.ok && data?.configured && data?.ok) {
+          const sent = data.sentCount ?? recipients.length;
+          showToast(`Auto-sent notification to ${sent} number${sent === 1 ? '' : 's'}`);
+          return;
+        }
+
+        const note =
+          data?.configured === false
+            ? 'Automatic backend sending is not connected yet.'
+            : 'Could not auto-send via server right now.';
+        setNotifyState({ surgery, eventType, autoSendNote: note });
+      } catch {
+        setNotifyState({
+          surgery,
+          eventType,
+          autoSendNote: 'Automatic backend sending is not active in this environment yet.',
+        });
+      }
+    },
+    [user, effectiveSurgeons, settings, isPrimaryAdmin, staffList, showToast]
+  );
+
   const handleSaveSurgery = async (payload: SurgeryFormPayload, existingId?: string) => {
     if (!user || !userEmail || !canEdit) return;
     setSavingSurgery(true);
@@ -876,7 +1096,17 @@ function ClinicApp() {
         });
         batch.set(slotRef, publicSlotData);
         await batch.commit();
-        showToast(`Updated ${payload.patientName}`);
+        const savedSurgery: Surgery = {
+          ...(editingSurgery || ({} as Surgery)),
+          ...payload,
+          id: docId,
+          createdByUid: editingSurgery?.createdByUid || user.uid,
+          createdByEmail: editingSurgery?.createdByEmail || userEmail,
+          updatedByEmail: userEmail,
+        };
+        setModalOpen(false);
+        pushAppointmentToast(savedSurgery, 'updated');
+        void tryAutoSendNotifications(savedSurgery, 'updated');
       } else {
         batch.set(surgeryRef, {
           ...payload,
@@ -888,9 +1118,17 @@ function ClinicApp() {
         });
         batch.set(slotRef, publicSlotData);
         await batch.commit();
-        showToast(`Booked ${payload.patientName} (${payload.caseId})`);
+        const savedSurgery: Surgery = {
+          ...payload,
+          id: docId,
+          createdByUid: user.uid,
+          createdByEmail: userEmail,
+          updatedByEmail: userEmail,
+        };
+        setModalOpen(false);
+        pushAppointmentToast(savedSurgery, 'booked');
+        void tryAutoSendNotifications(savedSurgery, 'booked');
       }
-      setModalOpen(false);
     } catch (error) {
       handleFirestoreError(
         error,
@@ -952,14 +1190,20 @@ function ClinicApp() {
       });
       await batch.commit();
 
+      const rescheduledSurgery: Surgery = {
+        ...surgery,
+        surgeryDate: newDateStr,
+        status: nextStatus,
+      };
       if (conflicts.length > 0) {
         showToast(
           `Moved to ${newDateStr} — overlap with ${conflicts[0].surgery.patientName}`,
           'warning'
         );
       } else {
-        showToast(`Rescheduled ${surgery.patientName} to ${newDateStr}`);
+        pushAppointmentToast(rescheduledSurgery, 'rescheduled');
       }
+      void tryAutoSendNotifications(rescheduledSurgery, 'updated');
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `surgeries/${surgery.id}`);
     }
@@ -993,6 +1237,7 @@ function ClinicApp() {
   const handleAddSurgeon = async (payload: {
     name: string;
     title: string;
+    phone?: string;
     kind: SurgeonKind;
     colorKey: SurgeonColorKey;
   }) => {
@@ -1001,6 +1246,7 @@ function ClinicApp() {
       const ref = doc(collection(db, 'surgeons'));
       await setDoc(ref, {
         ...payload,
+        phone: payload.phone || '',
         active: true,
         createdByUid: user.uid,
         createdAt: serverTimestamp(),
@@ -1009,6 +1255,34 @@ function ClinicApp() {
       showToast(`Added ${payload.name}`);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, 'surgeons');
+    }
+  };
+
+  const handleUpdateSurgeonPhone = async (surgeon: Surgeon, phone: string) => {
+    if (!user || !isAdmin) return;
+    const existsInDb = surgeons.some((s) => s.id === surgeon.id);
+    try {
+      if (existsInDb) {
+        await updateDoc(doc(db, 'surgeons', surgeon.id), {
+          phone,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'surgeons', surgeon.id), {
+          name: surgeon.name,
+          title: surgeon.title || 'Surgeon',
+          phone,
+          kind: surgeon.kind || 'both',
+          colorKey: surgeon.colorKey || 'indigo',
+          active: true,
+          createdByUid: user.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      showToast(phone ? `Saved phone for ${surgeon.name}` : `Cleared phone for ${surgeon.name}`);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `surgeons/${surgeon.id}`);
     }
   };
 
@@ -1071,12 +1345,18 @@ function ClinicApp() {
     }
   };
 
-  const handleAddStaff = async (payload: { email: string; name: string; role: StaffRole }) => {
-    if (!isAdmin || !userEmail) return;
+  const handleAddStaff = async (payload: {
+    email: string;
+    name: string;
+    phone?: string;
+    role: StaffRole;
+  }) => {
+    if (!isPrimaryAdmin || !userEmail) return;
     try {
       await setDoc(doc(db, 'staff', payload.email), {
         email: payload.email,
         name: payload.name,
+        phone: payload.phone || '',
         role: payload.role,
         active: true,
         addedByEmail: userEmail,
@@ -1091,9 +1371,9 @@ function ClinicApp() {
 
   const handleUpdateStaff = async (
     member: StaffMember,
-    patch: { role?: StaffRole; active?: boolean }
+    patch: { role?: StaffRole; active?: boolean; phone?: string }
   ) => {
-    if (!isAdmin) return;
+    if (!isPrimaryAdmin) return;
     try {
       await updateDoc(doc(db, 'staff', member.email), {
         ...patch,
@@ -1106,7 +1386,7 @@ function ClinicApp() {
   };
 
   const handleDeleteStaff = async (member: StaffMember) => {
-    if (!isAdmin) return;
+    if (!isPrimaryAdmin) return;
     try {
       await deleteDoc(doc(db, 'staff', member.email));
       showToast(`Removed ${member.email}`);
@@ -1240,6 +1520,39 @@ function ClinicApp() {
             surgeons={effectiveSurgeons}
             visitorMode={isVisitorMode}
             onOpenSurgery={handleOpenSurgery}
+            onNotifySurgery={
+              isAuthorized
+                ? (surgery, eventType) => setNotifyState({ surgery, eventType })
+                : undefined
+            }
+            onTwoHourAlert={(surgery, minsLeft, reminderTimeLabel) => {
+              const doctorsLine = getAllDoctorProcedureSplits(surgery)
+                .map((d) => `${d.surgeonName} — ${d.procedure}`)
+                .join('\n');
+              const whenText =
+                minsLeft <= 0
+                  ? 'Starting now'
+                  : minsLeft < 60
+                  ? `Starts in ${minsLeft} min`
+                  : `Starts in ${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m`;
+              pushToast({
+                id: `2h-${surgery.id}-${surgery.surgeryDate}-${surgery.startTime}`,
+                variant: 'reminder',
+                title: `2-Hour Reminder · ${whenText}`,
+                message: `${isVisitorMode ? 'Booked Surgery Slot' : surgery.patientName}\n${formatTimeRange(surgery.startTime, surgery.durationMinutes)}${doctorsLine ? `\n${doctorsLine}` : ''}`,
+                meta: reminderTimeLabel
+                  ? `Alert time: ${reminderTimeLabel} (2h before)`
+                  : undefined,
+                timeLabel: reminderTimeLabel || 'Now',
+                persistent: true,
+                actionLabel: isAuthorized ? 'Send Alert' : undefined,
+                onAction: isAuthorized
+                  ? () => setNotifyState({ surgery, eventType: 'reminder_2h' })
+                  : undefined,
+                secondaryActionLabel: 'View',
+                onSecondaryAction: () => setDetailsSurgery(surgery),
+              });
+            }}
             onViewTomorrow={(tomorrowDate) => {
               setSection('calendar');
               setCurrentDate(tomorrowDate);
@@ -1268,12 +1581,12 @@ function ClinicApp() {
             </button>
           )}
 
-          {isAdmin && (
+          {isPrimaryAdmin && (
             <button
               type="button"
               onClick={() => setSection('team')}
               className="hidden lg:inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold text-[#0B358A] bg-white/95 hover:bg-white border border-[#DCE7F6] rounded-full shadow-[0_3px_12px_rgba(11,53,138,0.08)] transition-all whitespace-nowrap"
-              title="Add or remove Admins and staff"
+              title="Only Main Admin can add or remove staff & admins"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Admins</span>
@@ -1359,7 +1672,7 @@ function ClinicApp() {
                       <UserCheck className="w-3.5 h-3.5 text-[#525E76]" />
                       <span>Surgeons Directory</span>
                     </button>
-                    {isAdmin && (
+                    {isPrimaryAdmin && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1369,7 +1682,7 @@ function ClinicApp() {
                         className="w-full text-left px-3.5 py-2 hover:bg-[#EEF1FC] text-[#181E2E] flex items-center gap-2.5"
                       >
                         <ShieldCheck className="w-3.5 h-3.5 text-[#525E76]" />
-                        <span>Admins & Team</span>
+                        <span>Admins &amp; Team</span>
                       </button>
                     )}
                     <button
@@ -1838,6 +2151,155 @@ function ClinicApp() {
               </div>
             </div>
 
+            {/* Compact Always-Visible Total + Doctors Count Strip (Day / Week / Month) */}
+            {effectiveSurgeons.some((s) => s.active) && (() => {
+              const orderedSurgeons = effectiveSurgeons
+                .filter((s) => s.active)
+                .sort((a, b) => {
+                  const order = [
+                    'dr. m humayun mohmand',
+                    'dr. shahrukh mohmand',
+                    'dr. zehra aslam',
+                  ];
+                  const ai = order.indexOf(a.name.trim().toLowerCase());
+                  const bi = order.indexOf(b.name.trim().toLowerCase());
+                  if (ai !== -1 && bi !== -1) return ai - bi;
+                  if (ai !== -1) return -1;
+                  if (bi !== -1) return 1;
+                  return a.name.localeCompare(b.name);
+                });
+
+              return (
+                <div className="bg-white/95 backdrop-blur-sm border border-[#C9DAF0] rounded-2xl shadow-[0_4px_16px_rgba(11,53,138,0.07)] px-2 py-1.5 sm:px-2.5 sm:py-2">
+                  <div className="flex flex-col lg:flex-row lg:items-center gap-1.5">
+                    {/* Row 1 (mobile) / First pill (desktop): Total + Report button */}
+                    <div className="flex items-center justify-between gap-1.5 lg:shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setCalendarSurgeonFilter('')}
+                        className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors whitespace-nowrap ${
+                          !calendarSurgeonFilter
+                            ? 'bg-[#0A2F7C] text-white border-[#0A2F7C]'
+                            : 'bg-[#EEF5FE] text-[#0A2F7C] border-[#C5D8F2] hover:bg-[#DCEAFB]'
+                        }`}
+                        title="Click to show all doctors"
+                      >
+                        <span>
+                          Total ·{' '}
+                          {calendarMode === 'month'
+                            ? 'Month'
+                            : calendarMode === 'week'
+                            ? 'Week'
+                            : 'Day'}
+                        </span>
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 rounded-full font-mono tabular-nums text-[10.5px] font-extrabold leading-none ${
+                            !calendarSurgeonFilter
+                              ? 'bg-white text-[#0A2F7C]'
+                              : 'bg-[#0A2F7C] text-white'
+                          }`}
+                        >
+                          {doctorCountsInRange.total}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStatsInitialDoctor(calendarSurgeonFilter);
+                          setDoctorStatsOpen(true);
+                        }}
+                        className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-bold text-[#0A2F7C] bg-[#DCEAFB] hover:bg-[#CBE0FA] border border-[#BFD6F4] whitespace-nowrap"
+                      >
+                        <BarChart3 className="w-3 h-3" />
+                        <span>Report</span>
+                      </button>
+                    </div>
+
+                    {/* Slim Doctor Pills with FULL Name + Count + Report Icon */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-1 lg:items-center gap-1 lg:gap-1.5 min-w-0">
+                      {orderedSurgeons.map((s) => {
+                        const palette = SURGEON_COLORS[s.colorKey] || SURGEON_COLORS.indigo;
+                        const count = doctorCountsInRange.map.get(s.name.trim().toLowerCase()) || 0;
+                        const isSelected = calendarSurgeonFilter === s.name;
+                        return (
+                          <div
+                            key={s.id}
+                            className={`lg:flex-1 min-w-0 flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-full border transition-colors ${
+                              isSelected
+                                ? 'bg-[#DCEAFB] border-[#0A2F7C]'
+                                : calendarSurgeonFilter
+                                ? 'bg-[#F8FAFE] border-[#E2ECF8] opacity-65 hover:opacity-100'
+                                : 'bg-[#F4F8FE] border-[#DCE7F6] hover:bg-[#EAF2FD]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCalendarSurgeonFilter((prev) => (prev === s.name ? '' : s.name))
+                              }
+                              className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-left"
+                              title={`Filter calendar to ${s.name}`}
+                            >
+                              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${palette.swatch}`} />
+                              <span
+                                className={`text-[11px] truncate ${
+                                  isSelected
+                                    ? 'font-extrabold text-[#0A2F7C]'
+                                    : 'font-bold text-[#0C2046]'
+                                }`}
+                              >
+                                {s.name}
+                              </span>
+                            </button>
+
+                            <div className="inline-flex items-center gap-1 shrink-0">
+                              <span
+                                className={`inline-flex items-center justify-center min-w-[20px] h-[18px] px-1.5 rounded-full font-mono tabular-nums text-[10.5px] font-extrabold leading-none ${
+                                  count > 0
+                                    ? isSelected
+                                      ? 'bg-[#0A2F7C] text-white'
+                                      : 'bg-white text-[#0A2F7C] border border-[#BFD6F4]'
+                                    : 'bg-white/80 text-[#64748B] border border-[#DCE5F2]'
+                                }`}
+                              >
+                                {count}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setStatsInitialDoctor(s.name);
+                                  setDoctorStatsOpen(true);
+                                }}
+                                className="w-5 h-5 inline-flex items-center justify-center rounded-full bg-white hover:bg-[#DCEAFB] text-[#0A2F7C] border border-[#BFD6F4] shrink-0"
+                                title={`Monthly & Yearly Report for ${s.name}`}
+                                aria-label={`Report for ${s.name}`}
+                              >
+                                <BarChart3 className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatsInitialDoctor(calendarSurgeonFilter);
+                        setDoctorStatsOpen(true);
+                      }}
+                      className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold text-[#0A2F7C] bg-[#DCEAFB] hover:bg-[#CBE0FA] border border-[#BFD6F4] whitespace-nowrap shrink-0"
+                    >
+                      <BarChart3 className="w-3 h-3" />
+                      <span>Report</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+
             {dataLoading ? (
               <div className="bg-white border border-[#D2D9EC] rounded-xl p-14 text-center text-sm text-[#525E76]">
                 Loading calendar...
@@ -1879,7 +2341,7 @@ function ClinicApp() {
 
         {section === 'surgeons' && isAuthorized && (
           <SurgeonsView
-            surgeons={surgeons}
+            surgeons={effectiveSurgeons}
             surgeries={surgeries}
             settings={settings}
             isAdmin={isAdmin}
@@ -1887,13 +2349,14 @@ function ClinicApp() {
             missingDefaultCount={missingDefaultDoctors.length}
             onSaveDefaultDoctors={handleSaveDefaultDoctors}
             onAddSurgeon={handleAddSurgeon}
+            onUpdateSurgeonPhone={handleUpdateSurgeonPhone}
             onChangeColor={handleChangeSurgeonColor}
             onToggleActive={handleToggleSurgeonActive}
             onDeleteSurgeon={handleDeleteSurgeon}
           />
         )}
 
-        {section === 'team' && isAdmin && (
+        {section === 'team' && isPrimaryAdmin && (
           <TeamAccessView
             staff={staffList}
             currentUserEmail={userEmail}
@@ -1986,8 +2449,28 @@ function ClinicApp() {
         isAdmin={isAdmin}
         onClose={() => setDetailsSurgery(null)}
         onEdit={(surgery) => handleEditSurgeryDirect(surgery)}
+        onNotify={
+          isAuthorized
+            ? (surgery) => setNotifyState({ surgery, eventType: 'booked' })
+            : undefined
+        }
         onSignIn={handleSignIn}
       />
+
+      {/* Pre-filled WhatsApp / SMS Notification Sender for Patient, Doctors & Admins */}
+      {isAuthorized && (
+        <NotifyModal
+          surgery={notifyState?.surgery || null}
+          initialEventType={notifyState?.eventType || 'booked'}
+          surgeons={effectiveSurgeons}
+          staffList={staffList}
+          settings={settings}
+          isAdmin={isPrimaryAdmin}
+          clinicName={settings.clinicName}
+          autoSendNote={notifyState?.autoSendNote}
+          onClose={() => setNotifyState(null)}
+        />
+      )}
 
       {/* Doctor Monthly, Yearly & All-Time Surgery Report */}
       <DoctorStatsModal
@@ -2018,7 +2501,7 @@ function ClinicApp() {
         section={section}
         calendarMode={calendarMode}
         isAuthorized={isAuthorized}
-        isAdmin={isAdmin}
+        isAdmin={isPrimaryAdmin}
         canEdit={canEdit}
         hasSurgeries={surgeries.length > 0}
         userEmail={userEmail}
@@ -2049,18 +2532,7 @@ function ClinicApp() {
 
       <OfflineBanner />
 
-      {toast && (
-        <div
-          className={`fixed bottom-24 md:bottom-5 right-4 sm:right-5 z-50 px-4 py-2.5 rounded-lg border text-xs font-medium shadow-md ${
-            toast.tone === 'warning'
-              ? 'bg-[#FEF2F2] border-[#F5C2C4] text-[#991B1B]'
-              : 'bg-[#181E2E] border-[#181E2E] text-white'
-          }`}
-          role="status"
-        >
-          {toast.message}
-        </div>
-      )}
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

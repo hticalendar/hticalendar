@@ -10,11 +10,12 @@ import { Check, KeyRound, Save } from 'lucide-react';
 import {
   CURRENCIES,
   CURRENCY_META,
+  DEFAULT_NOTIFY_PHONE,
   type ClinicSettings,
   type CurrencyCode,
 } from '../types/clinic';
 import { auth } from '../lib/firebase';
-import { LIMITS } from '../lib/validation';
+import { LIMITS, normalizePhoneToE164 } from '../lib/validation';
 
 interface SettingsViewProps {
   settings: ClinicSettings;
@@ -35,6 +36,12 @@ export function SettingsView({
   const [defaultDurationMinutes, setDefaultDurationMinutes] = useState(settings.defaultDurationMinutes);
   const [openHour, setOpenHour] = useState(settings.openHour);
   const [closeHour, setCloseHour] = useState(settings.closeHour);
+  const [adminNotifyPhone1, setAdminNotifyPhone1] = useState(
+    settings.adminNotifyPhone1 ?? DEFAULT_NOTIFY_PHONE
+  );
+  const [adminNotifyPhone2, setAdminNotifyPhone2] = useState(
+    settings.adminNotifyPhone2 ?? DEFAULT_NOTIFY_PHONE
+  );
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +64,8 @@ export function SettingsView({
     setDefaultDurationMinutes(settings.defaultDurationMinutes);
     setOpenHour(settings.openHour);
     setCloseHour(settings.closeHour);
+    setAdminNotifyPhone1(settings.adminNotifyPhone1 ?? DEFAULT_NOTIFY_PHONE);
+    setAdminNotifyPhone2(settings.adminNotifyPhone2 ?? DEFAULT_NOTIFY_PHONE);
   }, [settings]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -79,6 +88,26 @@ export function SettingsView({
       return;
     }
 
+    let phone1 = '';
+    if (adminNotifyPhone1.trim()) {
+      const parsed1 = normalizePhoneToE164(adminNotifyPhone1, 'PK');
+      if (!parsed1.valid) {
+        setError('Admin 1 notification phone number is invalid.');
+        return;
+      }
+      phone1 = parsed1.e164;
+    }
+
+    let phone2 = '';
+    if (adminNotifyPhone2.trim()) {
+      const parsed2 = normalizePhoneToE164(adminNotifyPhone2, 'PK');
+      if (!parsed2.valid) {
+        setError('Admin 2 notification phone number is invalid.');
+        return;
+      }
+      phone2 = parsed2.e164;
+    }
+
     setSaving(true);
     try {
       await onSaveSettings({
@@ -88,7 +117,11 @@ export function SettingsView({
         defaultDurationMinutes,
         openHour,
         closeHour,
+        adminNotifyPhone1: phone1,
+        adminNotifyPhone2: phone2,
       });
+      setAdminNotifyPhone1(phone1);
+      setAdminNotifyPhone2(phone2);
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
@@ -280,6 +313,44 @@ export function SettingsView({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="sm:col-span-2 pt-3 border-t border-[#EDF0F4]">
+            <h3 className="text-xs font-semibold text-[#181E2E]">
+              Admin Notification Numbers (WhatsApp / SMS)
+            </h3>
+            <p className="text-[11px] text-[#586276] mt-0.5">
+              Both numbers receive notifications when surgeries are booked, updated, or due in 2
+              hours.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#334155] mb-1.5">
+              Admin 1 Phone Number
+            </label>
+            <input
+              type="tel"
+              value={adminNotifyPhone1}
+              disabled={!isAdmin}
+              placeholder="+923015654336"
+              onChange={(e) => setAdminNotifyPhone1(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#334155] mb-1.5">
+              Admin 2 Phone Number
+            </label>
+            <input
+              type="tel"
+              value={adminNotifyPhone2}
+              disabled={!isAdmin}
+              placeholder="+923015654336"
+              onChange={(e) => setAdminNotifyPhone2(e.target.value)}
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A] disabled:bg-[#F6F7F9]"
+            />
           </div>
         </div>
 

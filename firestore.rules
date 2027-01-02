@@ -82,12 +82,18 @@ service cloud.firestore {
         || (hasActiveStaffRecord() && staffRole() in ['admin', 'editor', 'viewer']);
     }
 
+    function isOptionalPhone(d) {
+      return !('phone' in d)
+        || (d.phone is string && d.phone.size() <= 20 && (d.phone == '' || d.phone.matches('^\\+[0-9]{6,18}$')));
+    }
+
     // Validation blueprint: StaffMember
     function isValidStaff(d) {
       return d.keys().hasAll(['email', 'name', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['email', 'name', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['email', 'name', 'phone', 'role', 'active', 'addedByEmail', 'createdAt', 'updatedAt'])
         && isValidEmailId(d.email)
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 120
+        && isOptionalPhone(d)
         && d.role in ['admin', 'editor', 'viewer']
         && d.active is bool
         && d.addedByEmail is string && d.addedByEmail.size() >= 5 && d.addedByEmail.size() <= 128
@@ -98,9 +104,10 @@ service cloud.firestore {
     // Validation blueprint: Surgeon
     function isValidSurgeon(d) {
       return d.keys().hasAll(['name', 'title', 'kind', 'colorKey', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
-        && d.keys().hasOnly(['name', 'title', 'kind', 'colorKey', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
+        && d.keys().hasOnly(['name', 'title', 'phone', 'kind', 'colorKey', 'active', 'createdByUid', 'createdAt', 'updatedAt'])
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 100
         && d.title is string && d.title.size() >= 1 && d.title.size() <= 80
+        && isOptionalPhone(d)
         && d.kind in ['surgeon', 'assistant', 'both']
         && d.colorKey in ['indigo', 'teal', 'slate', 'amber', 'plum', 'sky', 'green', 'orange', 'purple', 'white']
         && d.active is bool
@@ -245,9 +252,13 @@ service cloud.firestore {
           'defaultDurationMinutes',
           'openHour',
           'closeHour',
+          'adminNotifyPhone1',
+          'adminNotifyPhone2',
           'updatedByEmail',
           'updatedAt'
         ])
+        && (!('adminNotifyPhone1' in d) || (d.adminNotifyPhone1 is string && d.adminNotifyPhone1.size() <= 20 && (d.adminNotifyPhone1 == '' || d.adminNotifyPhone1.matches('^\\+[0-9]{6,18}$'))))
+        && (!('adminNotifyPhone2' in d) || (d.adminNotifyPhone2 is string && d.adminNotifyPhone2.size() <= 20 && (d.adminNotifyPhone2 == '' || d.adminNotifyPhone2.matches('^\\+[0-9]{6,18}$'))))
         && d.clinicName is string && d.clinicName.size() >= 1 && d.clinicName.size() <= 100
         && d.currency in ['USD', 'PKR', 'GBP', 'EUR', 'AED', 'SAR', 'INR', 'CAD', 'AUD', 'TRY']
         && d.defaultRatePerGraft is number && d.defaultRatePerGraft >= 0 && d.defaultRatePerGraft <= 100000
@@ -308,10 +319,10 @@ service cloud.firestore {
         && d.updatedAt is timestamp;
     }
 
-    // Collection: /staff/{email} (PII restricted strictly to self or Admin)
+    // Collection: /staff/{email} (Only primary admin hticalendar20@gmail.com can manage staff & admins)
     match /staff/{email} {
-      allow get: if hasVerifiedEmail() && isValidEmailId(email) && (isOwnEmail(email) || isAdmin());
-      allow list: if isAdmin();
+      allow get: if hasVerifiedEmail() && isValidEmailId(email) && (isOwnEmail(email) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
       allow create: if hasVerifiedEmail()
         && isValidEmailId(email)
         && isValidStaff(incoming())
@@ -319,23 +330,20 @@ service cloud.firestore {
         && incoming().addedByEmail == authEmail()
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && (
-          (isBootstrappedAdmin() && isOwnEmail(email) && incoming().role == 'admin' && incoming().active == true)
-          || isAdmin()
-        );
+        && isBootstrappedAdmin();
       allow update: if hasVerifiedEmail()
         && isValidEmailId(email)
         && isValidStaff(incoming())
-        && isAdmin()
+        && isBootstrappedAdmin()
         && incoming().email == existing().email
         && incoming().addedByEmail == existing().addedByEmail
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'active', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'role', 'active', 'updatedAt'])
         && (email != 'hticalendar20@gmail.com' || (incoming().role == 'admin' && incoming().active == true));
       allow delete: if hasVerifiedEmail()
         && isValidEmailId(email)
-        && isAdmin()
+        && isBootstrappedAdmin()
         && email != 'hticalendar20@gmail.com';
     }
 
@@ -357,7 +365,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'kind', 'colorKey', 'active', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'phone', 'kind', 'colorKey', 'active', 'updatedAt']))
           || (isAuthorizedEditor() && incoming().diff(existing()).affectedKeys().hasOnly(['colorKey', 'updatedAt']))
         );
       allow delete: if hasVerifiedEmail() && isValidId(surgeonId) && isAdmin();
@@ -465,6 +473,8 @@ service cloud.firestore {
           'defaultDurationMinutes',
           'openHour',
           'closeHour',
+          'adminNotifyPhone1',
+          'adminNotifyPhone2',
           'updatedByEmail',
           'updatedAt'
         ])

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  createUserWithEmailAndPassword,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -9,10 +8,12 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { Check, Eye, EyeOff, KeyRound, Mail, RefreshCw, X } from 'lucide-react';
-import { auth, googleProvider } from '../lib/firebase';
+import { doc, getDoc } from 'firebase/firestore';
+import { Check, Eye, EyeOff, KeyRound, Lock, Mail, RefreshCw, X } from 'lucide-react';
+import { auth, db, googleProvider } from '../lib/firebase';
+import { BOOTSTRAPPED_ADMIN_EMAIL, type StaffMember } from '../types/clinic';
 
-type AuthMode = 'signin' | 'signup' | 'reset';
+type AuthMode = 'signin' | 'reset';
 
 interface LoginModalProps {
   open: boolean;
@@ -30,20 +31,14 @@ function mapFirebaseAuthError(error: unknown): string {
   const msg = error instanceof Error ? error.message : '';
 
   if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
-    return 'Password login is not turned on yet in Firebase Console. Enable Email/Password under Authentication → Sign-in method, or use Continue with Google below.';
+    return 'Password login is not turned on yet in Firebase Console. Use Continue with Google below.';
   }
   if (
     code === 'auth/invalid-credential' ||
     code === 'auth/wrong-password' ||
     code === 'auth/user-not-found'
   ) {
-    return 'Incorrect email or password. Please check and try again.';
-  }
-  if (code === 'auth/email-already-in-use') {
-    return 'An account already exists with this email. Switch to Sign In or use Forgot Password.';
-  }
-  if (code === 'auth/weak-password') {
-    return 'Please choose a stronger password (at least 6 characters).';
+    return 'Incorrect email or password. New accounts can only be added by hticalendar20@gmail.com.';
   }
   if (code === 'auth/invalid-email') {
     return 'Please enter a valid email address.';
@@ -58,9 +53,27 @@ function mapFirebaseAuthError(error: unknown): string {
     return '';
   }
   if (code === 'auth/popup-blocked') {
-    return 'Google popup was blocked by the browser. Use Email & Password above or allow popups.';
+    return 'Google popup was blocked by the browser. Allow popups and try again.';
   }
   return 'Could not sign in right now. Please check your internet connection and try again.';
+}
+
+async function isAuthorizedUser(user: User): Promise<boolean> {
+  const email = (user.email || '').trim().toLowerCase();
+  if (!email) return false;
+  if (user.emailVerified && email === BOOTSTRAPPED_ADMIN_EMAIL) return true;
+  if (!user.emailVerified) {
+    // Only allow the main admin email to stay for verification step
+    return email === BOOTSTRAPPED_ADMIN_EMAIL;
+  }
+  try {
+    const snap = await getDoc(doc(db, 'staff', email));
+    if (!snap.exists()) return false;
+    const data = snap.data() as StaffMember;
+    return data.active === true;
+  } catch {
+    return false;
+  }
 }
 
 export function LoginModal({
@@ -73,7 +86,6 @@ export function LoginModal({
   const [mode, setMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -81,6 +93,7 @@ export function LoginModal({
 
   useEffect(() => {
     if (!open) return;
+    setMode('signin');
     setError(null);
     setInfo(null);
     if (currentUser?.email) {
@@ -90,7 +103,11 @@ export function LoginModal({
 
   if (!open) return null;
 
-  const needsVerification = Boolean(currentUser && !currentUser.emailVerified);
+  const isMainAdminPendingVerification = Boolean(
+    currentUser &&
+      !currentUser.emailVerified &&
+      (currentUser.email || '').trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,7 +124,7 @@ export function LoginModal({
       setBusy(true);
       try {
         await sendPasswordResetEmail(auth, trimmedEmail);
-        setInfo('Password reset link sent. Check your email inbox (and spam folder).');
+        setInfo('If this account is authorized, a password reset link was sent to your inbox.');
       } catch (err) {
         const mapped = mapFirebaseAuthError(err);
         if (mapped) setError(mapped);
@@ -122,30 +139,23 @@ export function LoginModal({
       return;
     }
 
-    if (mode === 'signup' && password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-
     setBusy(true);
     try {
-      if (mode === 'signin') {
-        const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
-        if (!cred.user.emailVerified) {
-          setInfo('Please verify your email address once to unlock staff editing.');
-          return;
-        }
-        onSuccess('Signed in successfully');
-        onClose();
-      } else {
-        const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
-        try {
-          await sendEmailVerification(cred.user);
-        } catch {
-          // User can click resend if rate-limited
-        }
-        setInfo('Account created! A verification link was sent to your email.');
+      const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+      const allowed = await isAuthorizedUser(cred.user);
+      if (!allowed) {
+        await signOut(auth);
+        setError(
+          `Access denied. Only ${BOOTSTRAPPED_ADMIN_EMAIL} or accounts approved by the Main Admin can sign in.`
+        );
+        return;
       }
+      if (!cred.user.emailVerified) {
+        setInfo('Please verify your main admin email once to unlock editing.');
+        return;
+      }
+      onSuccess('Signed in successfully');
+      onClose();
     } catch (err) {
       const mapped = mapFirebaseAuthError(err);
       if (mapped) setError(mapped);
@@ -159,7 +169,16 @@ export function LoginModal({
     setInfo(null);
     setBusy(true);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      const allowed = await isAuthorizedUser(cred.user);
+      if (!allowed) {
+        const triedEmail = cred.user.email || 'this account';
+        await signOut(auth);
+        setError(
+          `Access denied for ${triedEmail}. Only ${BOOTSTRAPPED_ADMIN_EMAIL} or accounts approved by the Main Admin can sign in.`
+        );
+        return;
+      }
       onSuccess('Signed in with Google');
       onClose();
     } catch (err) {
@@ -171,13 +190,13 @@ export function LoginModal({
   };
 
   const handleResendVerification = async () => {
-    if (!currentUser) return;
+    if (!currentUser || !isMainAdminPendingVerification) return;
     setError(null);
     setInfo(null);
     setBusy(true);
     try {
       await sendEmailVerification(currentUser);
-      setInfo('Verification email sent again. Open the link in your inbox, then tap Check Again.');
+      setInfo('Verification email sent to the main admin inbox. Open the link, then tap Check Again.');
     } catch (err) {
       const mapped = mapFirebaseAuthError(err);
       if (mapped) setError(mapped);
@@ -187,17 +206,16 @@ export function LoginModal({
   };
 
   const handleCheckVerified = async () => {
-    if (!currentUser) return;
+    if (!currentUser || !isMainAdminPendingVerification) return;
     setError(null);
     setInfo(null);
     setBusy(true);
     try {
       await reload(currentUser);
       if (auth.currentUser?.emailVerified) {
-        // Force token refresh so Firestore security rules immediately see email_verified: true
         await auth.currentUser.getIdToken(true);
         onVerified?.();
-        onSuccess('Email verified — staff access unlocked');
+        onSuccess('Main Admin verified — full access unlocked');
         onClose();
       } else {
         setError('Not verified yet. Open the verification email link first, then try again.');
@@ -215,7 +233,7 @@ export function LoginModal({
       className="fixed inset-0 z-[70] flex items-center justify-center bg-[#181E2E]/45 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Staff Login"
+      aria-label="Authorized Staff Login"
       onClick={onClose}
     >
       <div
@@ -226,13 +244,11 @@ export function LoginModal({
           <div className="flex items-center gap-2.5 text-white min-w-0">
             <KeyRound className="w-4 h-4 shrink-0" />
             <h2 className="font-display text-sm sm:text-base font-bold truncate">
-              {needsVerification
-                ? 'Verify Your Email'
-                : mode === 'signup'
-                ? 'Set Staff Password'
+              {isMainAdminPendingVerification
+                ? 'Verify Main Admin Email'
                 : mode === 'reset'
                 ? 'Reset Password'
-                : 'Staff Login'}
+                : 'Authorized Login Only'}
             </h2>
           </div>
           <button
@@ -246,18 +262,17 @@ export function LoginModal({
         </div>
 
         <div className="p-5 space-y-4">
-          {needsVerification && currentUser ? (
+          {isMainAdminPendingVerification && currentUser ? (
             <div className="space-y-4">
               <div className="p-3.5 rounded-2xl bg-[#EEF4FC] border border-[#DCE7F6] text-xs text-[#0B358A] space-y-1.5">
                 <div className="flex items-center gap-2 font-semibold">
                   <Mail className="w-4 h-4 shrink-0" />
-                  <span>One-time email confirmation</span>
+                  <span>One-time Main Admin confirmation</span>
                 </div>
                 <p className="text-[#334155] leading-relaxed">
-                  We sent a verification link to{' '}
-                  <strong className="font-mono break-all">{currentUser.email}</strong>. Open that
-                  link once so nobody else can claim your clinic email. After that, you stay signed
-                  in on this device.
+                  Open the verification link sent to{' '}
+                  <strong className="font-mono break-all">{currentUser.email}</strong> once to
+                  unlock full admin control.
                 </p>
               </div>
 
@@ -302,175 +317,40 @@ export function LoginModal({
                   }}
                   className="flex-1 px-3 py-2 text-xs font-medium text-[#525E76] border border-[#E2E6EC] hover:bg-[#F6F7F9] rounded-full transition-colors"
                 >
-                  Switch Account
+                  Sign Out
                 </button>
               </div>
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-2 p-1 bg-[#EEF4FC] rounded-full text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('signin');
-                    setError(null);
-                    setInfo(null);
-                  }}
-                  className={`py-1.5 rounded-full transition-colors ${
-                    mode === 'signin'
-                      ? 'bg-[#0B358A] text-white font-semibold shadow-xs'
-                      : 'text-[#3B5580] hover:text-[#0B358A]'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('signup');
-                    setError(null);
-                    setInfo(null);
-                  }}
-                  className={`py-1.5 rounded-full transition-colors ${
-                    mode === 'signup'
-                      ? 'bg-[#0B358A] text-white font-semibold shadow-xs'
-                      : 'text-[#3B5580] hover:text-[#0B358A]'
-                  }`}
-                >
-                  Create Account
-                </button>
+              <div className="p-3 rounded-2xl bg-[#EEF4FC] border border-[#D4E3F6] flex items-start gap-2.5 text-[11px] text-[#0A2F7C] leading-relaxed">
+                <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  Public sign-up is disabled. Only{' '}
+                  <strong className="font-mono break-all">{BOOTSTRAPPED_ADMIN_EMAIL}</strong> and
+                  staff approved by the Main Admin can sign in.
+                </span>
               </div>
 
               {error && (
-                <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#F5C2C4] text-xs text-[#991B1B] leading-relaxed">
+                <div className="p-3 rounded-xl bg-[#FEF2F2] border border-[#F5C2C4] text-xs text-[#991B1B] leading-relaxed">
                   {error}
                 </div>
               )}
 
               {info && (
-                <div className="p-3 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] leading-relaxed">
+                <div className="p-3 rounded-xl bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] leading-relaxed">
                   {info}
                 </div>
               )}
-
-              <form onSubmit={handleSubmit} className="space-y-3">
-                <div>
-                  <label className="block text-xs font-medium text-[#334155] mb-1">
-                    Email Address
-                  </label>
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="hticalendar20@gmail.com"
-                    className="w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
-                  />
-                </div>
-
-                {mode !== 'reset' && (
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-medium text-[#334155]">Password</label>
-                      {mode === 'signin' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMode('reset');
-                            setError(null);
-                            setInfo(null);
-                          }}
-                          className="text-[11px] font-medium text-[#0B358A] hover:underline"
-                        >
-                          Forgot password?
-                        </button>
-                      )}
-                    </div>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                        required
-                        minLength={6}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Enter password (min 6 chars)"
-                        className="w-full pl-3.5 pr-10 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((prev) => !prev)}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#5F769C] hover:text-[#10244D]"
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {mode === 'signup' && (
-                  <div>
-                    <label className="block text-xs font-medium text-[#334155] mb-1">
-                      Confirm Password
-                    </label>
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      autoComplete="new-password"
-                      required
-                      minLength={6}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter password"
-                      className="w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
-                    />
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full px-4 py-2.5 text-sm font-semibold text-white bg-[#0B358A] hover:bg-[#08286B] disabled:opacity-60 rounded-full shadow-[0_4px_14px_rgba(11,53,138,0.28)] transition-colors"
-                >
-                  {busy
-                    ? 'Please wait...'
-                    : mode === 'signin'
-                    ? 'Sign In'
-                    : mode === 'signup'
-                    ? 'Create Account & Set Password'
-                    : 'Send Reset Email'}
-                </button>
-
-                {mode === 'reset' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signin');
-                      setError(null);
-                      setInfo(null);
-                    }}
-                    className="w-full text-xs font-medium text-[#4C6288] hover:text-[#0B358A] py-1"
-                  >
-                    Back to Sign In
-                  </button>
-                )}
-              </form>
-
-              <div className="relative py-1">
-                <div className="border-t border-[#E6EFFA]" />
-                <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-2.5 text-[11px] text-[#5F769C]">
-                  or
-                </span>
-              </div>
 
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleGoogleSignIn}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#0B358A] bg-white border border-[#DCE7F6] hover:bg-[#EEF4FC] disabled:opacity-60 rounded-full transition-colors"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0B358A] hover:bg-[#08286B] disabled:opacity-60 rounded-full shadow-[0_4px_14px_rgba(11,53,138,0.28)] transition-colors"
               >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <svg className="w-4 h-4 shrink-0 bg-white rounded-full p-0.5" viewBox="0 0 24 24" aria-hidden="true">
                   <path
                     fill="#4285F4"
                     d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -488,13 +368,93 @@ export function LoginModal({
                     d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
                   />
                 </svg>
-                <span>Continue with Google</span>
+                <span>{busy ? 'Checking access...' : 'Continue with Google'}</span>
               </button>
 
-              <p className="text-[11px] text-[#5F769C] text-center leading-relaxed">
-                Sign in once on your phone or laptop — it stays permanently logged in until you tap
-                Sign Out.
-              </p>
+              <div className="relative py-1">
+                <div className="border-t border-[#E6EFFA]" />
+                <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-white px-2.5 text-[11px] text-[#5F769C]">
+                  or existing password
+                </span>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#334155] mb-1">
+                    Authorized Email
+                  </label>
+                  <input
+                    type="email"
+                    autoComplete="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={BOOTSTRAPPED_ADMIN_EMAIL}
+                    className="w-full px-3.5 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
+                  />
+                </div>
+
+                {mode !== 'reset' && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-medium text-[#334155]">Password</label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('reset');
+                          setError(null);
+                          setInfo(null);
+                        }}
+                        className="text-[11px] font-medium text-[#0B358A] hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        required
+                        minLength={6}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter password"
+                        className="w-full pl-3.5 pr-10 py-2 text-sm bg-[#F8FBFF] border border-[#DCE7F6] rounded-xl focus:outline-none focus:border-[#0B358A]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#5F769C] hover:text-[#10244D]"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full px-4 py-2 text-sm font-semibold text-[#0B358A] bg-white border border-[#C5D8F2] hover:bg-[#EEF4FC] disabled:opacity-60 rounded-full transition-colors"
+                >
+                  {busy ? 'Checking...' : mode === 'reset' ? 'Send Reset Email' : 'Sign In'}
+                </button>
+
+                {mode === 'reset' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('signin');
+                      setError(null);
+                      setInfo(null);
+                    }}
+                    className="w-full text-xs font-medium text-[#4C6288] hover:text-[#0B358A] py-1"
+                  >
+                    Back to Sign In
+                  </button>
+                )}
+              </form>
             </>
           )}
         </div>

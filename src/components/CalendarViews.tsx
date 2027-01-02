@@ -24,6 +24,7 @@ import {
   formatProcedureShort,
   formatTime12h,
   formatTimeRange,
+  getAllDoctorProcedureSplits,
   layoutDaySurgeries,
 } from '../lib/validation';
 
@@ -68,14 +69,65 @@ function compactDoctorName(name: string): string {
   return parts[0];
 }
 
-function formatSplitSummary(surgery: Surgery): string {
-  const list = (surgery.doctorProcedures || []).filter(
-    (dp) => dp.surgeonName.trim() && dp.procedure.trim()
+function getDoctorProcedureSplits(surgery: Surgery): { surgeonName: string; procedure: string }[] {
+  return getAllDoctorProcedureSplits(surgery);
+}
+
+function hasMultiDoctorSplits(surgery: Surgery): boolean {
+  return getAllDoctorProcedureSplits(surgery).length > 1;
+}
+
+function renderDoctorProcedureLines(
+  surgery: Surgery,
+  surgeons: Surgeon[],
+  compact = false
+) {
+  const splits = getDoctorProcedureSplits(surgery);
+  if (splits.length === 0) return null;
+
+  if (compact) {
+    return (
+      <div className="space-y-[1px] mt-0.5">
+        {splits.map((dp, idx) => {
+          const dpPal = getSurgeonPalette(dp.surgeonName, surgeons);
+          return (
+            <div
+              key={`${dp.surgeonName}-${dp.procedure}-${idx}`}
+              className="flex items-center gap-1 min-w-0 leading-tight text-[9px] font-semibold"
+            >
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dpPal.swatch}`} />
+              <span className="truncate">
+                <strong className="font-extrabold">{dp.procedure}</strong> — Dr. {compactDoctorName(dp.surgeonName)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1">
+      {splits.map((dp, idx) => {
+        const dpPal = getSurgeonPalette(dp.surgeonName, surgeons);
+        return (
+          <div
+            key={`${dp.surgeonName}-${dp.procedure}-${idx}`}
+            className={`flex items-center gap-1.5 min-w-0 leading-snug text-[11px] ${
+              idx > 0 ? 'pt-1 border-t border-black/10' : ''
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full shrink-0 ${dpPal.swatch}`} />
+            <span className="truncate">
+              <strong className="font-extrabold">{dp.procedure}</strong>
+              {' — '}
+              <span className="font-semibold">{dp.surgeonName}</span>
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
-  if (list.length === 0) return '';
-  return list
-    .map((dp) => `${compactDoctorName(dp.surgeonName)}: ${dp.procedure.replace(/\s*\(.*?\)/g, '')}`)
-    .join(' · ');
 }
 
 function tinySurgeryLabel(surgery: Surgery, visitorMode: boolean): string {
@@ -342,7 +394,7 @@ export function CalendarViews({
                         const palette = getAppointmentPalette(s, surgeons);
                         const hasConf = conflictMap.has(s.id);
                         const isCancelled = s.status === 'Cancelled';
-                        const splitText = formatSplitSummary(s);
+                        const hasSplits = hasMultiDoctorSplits(s);
                         return (
                           <div
                             key={s.id}
@@ -378,9 +430,13 @@ export function CalendarViews({
                               <div className="text-sm font-extrabold truncate">
                                 {visitorMode ? 'Booked Slot' : s.patientName}
                               </div>
-                              <div className="text-xs font-semibold opacity-90 truncate">
-                                {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${s.surgeonName}`}
-                              </div>
+                              {hasSplits ? (
+                                renderDoctorProcedureLines(s, surgeons, false)
+                              ) : (
+                                <div className="text-xs font-semibold opacity-90 truncate">
+                                  {formatProcedureShort(s.procedureType, s.procedureOther)} · {s.surgeonName}
+                                </div>
+                              )}
                               <div className="text-[10.5px] font-bold opacity-80">
                                 {s.status}
                                 {!visitorMode && s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''}
@@ -480,7 +536,7 @@ export function CalendarViews({
                 {selectedDayCases.map((s) => {
                   const palette = getAppointmentPalette(s, surgeons);
                   const hasConflict = conflictMap.has(s.id);
-                  const splitText = formatSplitSummary(s);
+                  const hasSplits = hasMultiDoctorSplits(s);
                   return (
                     <div
                       key={s.id}
@@ -509,9 +565,15 @@ export function CalendarViews({
                             MR: {s.mrNumber}
                           </div>
                         )}
-                        <div className="text-[11px] font-medium text-[#2F466E] truncate">
-                          {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${s.surgeonName}`}
-                        </div>
+                        {hasSplits ? (
+                          <div className="text-[#2F466E]">
+                            {renderDoctorProcedureLines(s, surgeons, false)}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] font-medium text-[#2F466E] truncate">
+                            {formatProcedureShort(s.procedureType, s.procedureOther)} · {s.surgeonName}
+                          </div>
+                        )}
                       </div>
                       {!visitorMode && canEdit && s.status !== 'Cancelled' && (
                         <button
@@ -623,7 +685,7 @@ export function CalendarViews({
                       const hasRowConflict = conflictMap.has(s.id);
                       const isCancelled = s.status === 'Cancelled';
                       const compact = dayCases.length > 3;
-                      const splitText = formatSplitSummary(s);
+                      const hasSplits = hasMultiDoctorSplits(s);
 
                       return (
                         <div
@@ -677,11 +739,13 @@ export function CalendarViews({
                               MR: {s.mrNumber}
                             </div>
                           )}
-                          {!compact && (
+                          {!compact && (hasSplits ? (
+                            renderDoctorProcedureLines(s, surgeons, true)
+                          ) : (
                             <div className="text-[10px] font-medium opacity-85 truncate">
-                              {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${compactDoctorName(s.surgeonName)}`}
+                              {formatProcedureShort(s.procedureType, s.procedureOther)} · {compactDoctorName(s.surgeonName)}
                             </div>
-                          )}
+                          ))}
                         </div>
                       );
                     })}
@@ -863,7 +927,7 @@ export function CalendarViews({
                         const palette = getAppointmentPalette(s, surgeons);
                         const hasConflict = conflictMap.has(s.id);
                         const isCancelled = s.status === 'Cancelled';
-                        const splitText = formatSplitSummary(s);
+                        const hasSplits = hasMultiDoctorSplits(s);
 
                         return (
                           <div
@@ -917,17 +981,21 @@ export function CalendarViews({
                               >
                                 {visitorMode ? 'Booked Slot' : s.patientName}
                               </div>
-                              <div
-                                className={`font-semibold opacity-95 truncate ${
-                                  isSingle
-                                    ? 'text-xs mt-0.5'
-                                    : isDouble
-                                    ? 'text-[11px]'
-                                    : 'text-[10px]'
-                                }`}
-                              >
-                                {splitText || `${formatProcedureShort(s.procedureType, s.procedureOther)} · ${s.surgeonName}`}
-                              </div>
+                              {hasSplits ? (
+                                renderDoctorProcedureLines(s, surgeons, !isSingle)
+                              ) : (
+                                <div
+                                  className={`font-semibold opacity-95 truncate ${
+                                    isSingle
+                                      ? 'text-xs mt-0.5'
+                                      : isDouble
+                                      ? 'text-[11px]'
+                                      : 'text-[10px]'
+                                  }`}
+                                >
+                                  {formatProcedureShort(s.procedureType, s.procedureOther)} · {s.surgeonName}
+                                </div>
+                              )}
                             </div>
                             {!visitorMode && canEdit && !isCancelled && (
                               <button
@@ -1057,7 +1125,7 @@ export function CalendarViews({
                         const palette = getAppointmentPalette(s, surgeons);
                         const hasConflict = conflictMap.has(s.id);
                         const isCancelled = s.status === 'Cancelled';
-                        const splitText = formatSplitSummary(s);
+                        const hasSplits = hasMultiDoctorSplits(s);
 
                         return (
                           <div
@@ -1074,7 +1142,7 @@ export function CalendarViews({
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
                             }}
-                            className={`group/wcard absolute text-left rounded-lg border p-1.5 overflow-hidden cursor-pointer transition-colors z-10 ${
+                            className={`group/wcard absolute box-border min-w-0 text-left rounded-lg border ring-1 ring-white shadow-xs p-1.5 overflow-hidden cursor-pointer transition-colors z-10 ${
                               hasConflict
                                 ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D]'
                                 : isCancelled
@@ -1116,12 +1184,14 @@ export function CalendarViews({
                                 MR: {s.mrNumber}
                               </div>
                             )}
-                            {height >= 68 && (
+                            {height >= 68 && (hasSplits ? (
+                              renderDoctorProcedureLines(s, surgeons, true)
+                            ) : (
                               <div className="text-[10.5px] font-medium opacity-90 truncate mt-0.5">
-                                {splitText || formatProcedureShort(s.procedureType, s.procedureOther)}
+                                {formatProcedureShort(s.procedureType, s.procedureOther)}
                               </div>
-                            )}
-                            {height >= 92 && !splitText && (
+                            ))}
+                            {height >= 92 && !hasSplits && (
                               <div className="text-[10px] opacity-80 truncate mt-0.5">
                                 {visitorMode
                                   ? s.surgeonName
@@ -1164,12 +1234,23 @@ export function CalendarViews({
 
   const doctorColMap = new Map<string, { key: string; name: string; cases: Surgery[] }>();
   for (const s of dayCases) {
-    const key = s.surgeonName.trim().toLowerCase() || 'unassigned';
-    const existing = doctorColMap.get(key);
-    if (existing) {
-      existing.cases.push(s);
-    } else {
-      doctorColMap.set(key, { key, name: s.surgeonName || 'Unassigned', cases: [s] });
+    // Include dual-doctor surgeries inside EACH assigned primary doctor's column
+    const assigned = new Map<string, string>();
+    for (const dp of getDoctorProcedureSplits(s)) {
+      const k = dp.surgeonName.trim().toLowerCase();
+      if (k && !assigned.has(k)) assigned.set(k, dp.surgeonName);
+    }
+    const primaryKey = s.surgeonName.trim().toLowerCase() || 'unassigned';
+    if (!assigned.has(primaryKey)) {
+      assigned.set(primaryKey, s.surgeonName || 'Unassigned');
+    }
+    for (const [key, displayName] of assigned) {
+      const existing = doctorColMap.get(key);
+      if (existing) {
+        if (!existing.cases.some((c) => c.id === s.id)) existing.cases.push(s);
+      } else {
+        doctorColMap.set(key, { key, name: displayName, cases: [s] });
+      }
     }
   }
   const activeSurgeonOrder = surgeons.map((s) => s.name.trim().toLowerCase());
@@ -1205,11 +1286,24 @@ export function CalendarViews({
             </p>
           </div>
         </div>
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#DCEAFB] border border-[#BFD6F4] text-xs font-mono tabular-nums font-bold text-[#0A2F7C] shrink-0">
-          <CalendarDays className="w-3.5 h-3.5" />
-          <span>
-            {dayCases.length} booked {dayCases.length === 1 ? 'slot' : 'slots'}
-          </span>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#DCEAFB] border border-[#BFD6F4] text-xs font-mono tabular-nums font-bold text-[#0A2F7C]">
+            <CalendarDays className="w-3.5 h-3.5" />
+            <span>
+              {dayCases.length} booked {dayCases.length === 1 ? 'slot' : 'slots'}
+            </span>
+          </div>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onCreateAt(dateStr, '09:00')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#0A2F7C] hover:bg-[#082563] text-white text-xs font-bold shadow-xs transition-colors"
+              title="Add another surgery (can be same time for a different doctor)"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Slot</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1323,18 +1417,18 @@ export function CalendarViews({
                       const endHour = Math.floor(endMin / 60);
                       const endMinute = endMin % 60;
                       const endTimeStr = `${String(endHour % 24).padStart(2, '0')}:${String(endMinute).padStart(2, '0')}`;
-                      const splitText = formatSplitSummary(s);
+                      const hasSplits = hasMultiDoctorSplits(s);
 
                       return (
                         <div
-                          key={s.id}
+                          key={`${col.key}-${s.id}`}
                           onClick={() => onOpenSurgery(s)}
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
                           }}
-                          className={`absolute text-left rounded-lg border px-1.5 py-1 overflow-hidden z-10 flex flex-col cursor-pointer active:brightness-95 transition-colors ${
+                          className={`absolute box-border min-w-0 text-left rounded-lg border ring-1 ring-white shadow-xs px-1.5 py-1 overflow-hidden z-10 flex flex-col cursor-pointer active:brightness-95 transition-colors ${
                             hasConflict
                               ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D]'
                               : isCancelled
@@ -1377,11 +1471,13 @@ export function CalendarViews({
                               MR {s.mrNumber}
                             </div>
                           )}
-                          {height >= 68 && (
+                          {height >= 64 && (hasSplits ? (
+                            renderDoctorProcedureLines(s, surgeons, true)
+                          ) : (
                             <div className="text-[9.5px] font-medium opacity-90 leading-tight mt-0.5 line-clamp-2 break-words">
-                              {splitText || formatProcedureShort(s.procedureType, s.procedureOther)}
+                              {formatProcedureShort(s.procedureType, s.procedureOther)}
                             </div>
-                          )}
+                          ))}
                           {height >= 102 && !visitorMode && s.graftCount > 0 && (
                             <div className="text-[9px] font-mono tabular-nums opacity-80 leading-tight mt-auto pt-0.5 truncate">
                               {s.graftCount.toLocaleString()} grafts
@@ -1444,7 +1540,7 @@ export function CalendarViews({
               const palette = getAppointmentPalette(s, surgeons);
               const hasConflict = conflictMap.has(s.id);
               const isCancelled = s.status === 'Cancelled';
-              const splitText = formatSplitSummary(s);
+              const hasSplits = hasMultiDoctorSplits(s);
 
               return (
                 <div
@@ -1455,7 +1551,7 @@ export function CalendarViews({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') onOpenSurgery(s);
                   }}
-                  className={`group absolute text-left rounded-xl border p-2.5 overflow-hidden z-10 cursor-pointer transition-colors ${
+                  className={`group absolute box-border min-w-0 text-left rounded-xl border ring-1 ring-white shadow-xs p-2.5 overflow-hidden z-10 cursor-pointer transition-colors ${
                     hasConflict
                       ? 'bg-[#FEF2F2] border-[#E89B9E] text-[#7F1D1D] hover:bg-[#FDE4E4]'
                       : isCancelled
@@ -1498,21 +1594,25 @@ export function CalendarViews({
                     {visitorMode ? 'Booked Slot' : s.patientName}
                   </div>
                   {height >= 72 && (
-                    <div className="text-xs font-semibold opacity-90 truncate mt-0.5">
+                    <div className="text-[13px] font-extrabold tracking-tight truncate mt-0.5">
                       {formatProcedureDisplay(s.procedureType, s.procedureOther)}
                       {!visitorMode && s.graftCount > 0 ? ` · ${s.graftCount.toLocaleString()} grafts` : ''}
                     </div>
                   )}
-                  {height >= 96 && (
-                    <div className="text-xs font-medium opacity-85 truncate mt-1">
-                      {splitText || (
-                        <>
-                          {s.surgeonName}
-                          {!visitorMode && s.assistantName ? ` · Asst. ${s.assistantName}` : ''}
-                        </>
-                      )}
+                  {height >= 92 && (hasSplits ? (
+                    <div className="mt-1.5 bg-white/65 rounded-xl px-2.5 py-2 border border-white/80">
+                      {renderDoctorProcedureLines(s, surgeons, false)}
                     </div>
-                  )}
+                  ) : (
+                    <div className="text-xs font-medium opacity-90 truncate mt-1">
+                      <strong className="font-extrabold">{s.surgeonName}</strong>
+                      {!visitorMode &&
+                      s.assistantName &&
+                      s.assistantName.trim().toLowerCase() !== s.surgeonName.trim().toLowerCase()
+                        ? ` · Asst. ${s.assistantName}`
+                        : ''}
+                    </div>
+                  ))}
                   {height >= 124 && !visitorMode && (
                     <div className="text-[11px] font-mono tabular-nums font-semibold opacity-80 truncate mt-1">
                       {s.mrNumber ? `MR: ${s.mrNumber} · ` : ''}

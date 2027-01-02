@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Trash2, UserCheck } from 'lucide-react';
+import { Check, Pencil, Phone, Plus, Trash2, UserCheck, X } from 'lucide-react';
 import {
   SURGEON_COLORS,
   SURGEON_COLOR_KEYS,
@@ -10,7 +10,7 @@ import {
   type SurgeonKind,
   type Surgery,
 } from '../types/clinic';
-import { LIMITS } from '../lib/validation';
+import { LIMITS, formatPhonePretty, normalizePhoneToE164 } from '../lib/validation';
 
 interface SurgeonsViewProps {
   surgeons: Surgeon[];
@@ -23,9 +23,11 @@ interface SurgeonsViewProps {
   onAddSurgeon: (payload: {
     name: string;
     title: string;
+    phone?: string;
     kind: SurgeonKind;
     colorKey: SurgeonColorKey;
   }) => Promise<void>;
+  onUpdateSurgeonPhone: (surgeon: Surgeon, phone: string) => Promise<void>;
   onChangeColor: (surgeon: Surgeon, colorKey: SurgeonColorKey) => Promise<void>;
   onToggleActive: (surgeon: Surgeon) => Promise<void>;
   onDeleteSurgeon: (surgeon: Surgeon) => Promise<void>;
@@ -39,18 +41,24 @@ export function SurgeonsView({
   missingDefaultCount = 0,
   onSaveDefaultDoctors,
   onAddSurgeon,
+  onUpdateSurgeonPhone,
   onChangeColor,
   onToggleActive,
   onDeleteSurgeon,
 }: SurgeonsViewProps) {
   const [name, setName] = useState('');
   const [title, setTitle] = useState('Lead Surgeon');
+  const [phone, setPhone] = useState('');
   const [kind, setKind] = useState<SurgeonKind>('surgeon');
   const [colorKey, setColorKey] = useState<SurgeonColorKey>('indigo');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [colorPickerId, setColorPickerId] = useState<string | null>(null);
+  const [editingPhoneId, setEditingPhoneId] = useState<string | null>(null);
+  const [editingPhoneVal, setEditingPhoneVal] = useState('');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [savingPhone, setSavingPhone] = useState(false);
 
   const statsMap = useMemo(() => {
     const map = new Map<string, { leadCases: number; assistCases: number; grafts: number }>();
@@ -81,19 +89,53 @@ export function SurgeonsView({
       setError('Enter the surgeon or assistant name.');
       return;
     }
+    let normalizedPhone = '';
+    if (phone.trim()) {
+      const parsed = normalizePhoneToE164(phone.trim(), 'PK');
+      if (!parsed.valid) {
+        setError('Enter a valid phone number (e.g. 03001234567 or +923001234567).');
+        return;
+      }
+      normalizedPhone = parsed.e164;
+    }
     setSaving(true);
     try {
       await onAddSurgeon({
         name: name.trim().slice(0, LIMITS.surgeonNameMax),
         title: title.trim().slice(0, LIMITS.surgeonTitleMax) || 'Surgeon',
+        phone: normalizedPhone,
         kind,
         colorKey,
       });
       setName('');
+      setPhone('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to add team member.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveInlinePhone = async (surgeon: Surgeon) => {
+    setPhoneError(null);
+    let nextPhone = '';
+    if (editingPhoneVal.trim()) {
+      const parsed = normalizePhoneToE164(editingPhoneVal.trim(), 'PK');
+      if (!parsed.valid) {
+        setPhoneError('Enter a valid phone number (e.g. +923001234567).');
+        return;
+      }
+      nextPhone = parsed.e164;
+    }
+    setSavingPhone(true);
+    try {
+      await onUpdateSurgeonPhone(surgeon, nextPhone);
+      setEditingPhoneId(null);
+      setEditingPhoneVal('');
+    } catch (err) {
+      setPhoneError(err instanceof Error ? err.message : 'Unable to save phone number.');
+    } finally {
+      setSavingPhone(false);
     }
   };
 
@@ -139,6 +181,7 @@ export function SurgeonsView({
               <thead>
                 <tr className="border-b border-[#EDF0F4] text-xs font-medium text-[#586276]">
                   <th className="px-5 py-3">Name</th>
+                  <th className="px-3 py-3">WhatsApp / Phone</th>
                   <th className="px-3 py-3">Role</th>
                   <th className="px-3 py-3 text-right">Lead Cases</th>
                   <th className="px-3 py-3 text-right">Assisted</th>
@@ -203,6 +246,81 @@ export function SurgeonsView({
                                 );
                               })}
                             </div>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        {isAdmin && editingPhoneId === s.id ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="tel"
+                                value={editingPhoneVal}
+                                onChange={(e) => setEditingPhoneVal(e.target.value)}
+                                placeholder="+923001234567"
+                                className="w-36 px-2 py-1 text-xs font-mono bg-white border border-[#232C8A] rounded-md focus:outline-none"
+                                autoFocus
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleSaveInlinePhone(s);
+                                  }
+                                  if (e.key === 'Escape') {
+                                    setEditingPhoneId(null);
+                                    setPhoneError(null);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                disabled={savingPhone}
+                                onClick={() => void handleSaveInlinePhone(s)}
+                                className="p-1 rounded bg-[#15803D] text-white hover:bg-[#166534] disabled:opacity-60"
+                                title="Save phone"
+                              >
+                                <Check className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPhoneId(null);
+                                  setPhoneError(null);
+                                }}
+                                className="p-1 rounded bg-[#EDF0F4] text-[#586276] hover:bg-[#DCE2EA]"
+                                title="Cancel"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {phoneError && (
+                              <div className="text-[10.5px] text-[#991B1B]">{phoneError}</div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1.5">
+                            {s.phone ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#0A2F7C] font-semibold">
+                                <Phone className="w-3 h-3 shrink-0" />
+                                {formatPhonePretty(s.phone, 'PK')}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#94A3B8]">Not added</span>
+                            )}
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPhoneError(null);
+                                  setEditingPhoneId(s.id);
+                                  setEditingPhoneVal(s.phone || '');
+                                }}
+                                className="p-1 rounded text-[#586276] hover:text-[#232C8A] hover:bg-[#EEF1FC]"
+                                title={`Edit phone for ${s.name}`}
+                                aria-label={`Edit phone for ${s.name}`}
+                              >
+                                <Pencil className="w-3 h-3" />
+                              </button>
+                            )}
                           </div>
                         )}
                       </td>
@@ -318,6 +436,23 @@ export function SurgeonsView({
               placeholder="Lead Hair Transplant Surgeon"
               className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#334155] mb-1.5">
+              WhatsApp / Phone Number
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              maxLength={20}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="e.g. +923001234567 or 03001234567"
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+            />
+            <p className="text-[11px] text-[#7B8599] mt-1">
+              Used for surgery booking, update, and 2-hour WhatsApp/SMS reminders.
+            </p>
           </div>
 
           <div>

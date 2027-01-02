@@ -148,6 +148,7 @@ export const SURGEON_COLORS: Record<
 export interface StaffMember {
   email: string;
   name: string;
+  phone?: string;
   role: StaffRole;
   active: boolean;
   addedByEmail: string;
@@ -159,6 +160,7 @@ export interface Surgeon {
   id: string;
   name: string;
   title: string;
+  phone?: string;
   kind: SurgeonKind;
   colorKey: SurgeonColorKey;
   active: boolean;
@@ -216,6 +218,8 @@ export interface PublicSlot {
   updatedAt?: Timestamp | null;
 }
 
+export const DEFAULT_NOTIFY_PHONE = '+923015654336';
+
 export interface ClinicSettings {
   clinicName: string;
   currency: CurrencyCode;
@@ -223,6 +227,8 @@ export interface ClinicSettings {
   defaultDurationMinutes: number;
   openHour: number;
   closeHour: number;
+  adminNotifyPhone1?: string;
+  adminNotifyPhone2?: string;
   updatedByEmail: string;
   updatedAt?: Timestamp | null;
 }
@@ -234,6 +240,8 @@ export const DEFAULT_CLINIC_SETTINGS: ClinicSettings = {
   defaultDurationMinutes: 360,
   openHour: 7,
   closeHour: 20,
+  adminNotifyPhone1: DEFAULT_NOTIFY_PHONE,
+  adminNotifyPhone2: DEFAULT_NOTIFY_PHONE,
   updatedByEmail: BOOTSTRAPPED_ADMIN_EMAIL,
 };
 
@@ -241,6 +249,7 @@ export const DEFAULT_CLINIC_DOCTORS: Array<{
   id: string;
   name: string;
   title: string;
+  phone: string;
   kind: SurgeonKind;
   colorKey: SurgeonColorKey;
 }> = [
@@ -248,6 +257,7 @@ export const DEFAULT_CLINIC_DOCTORS: Array<{
     id: 'dr-m-humayun-mohmand',
     name: 'Dr. M Humayun Mohmand',
     title: 'Surgeon',
+    phone: DEFAULT_NOTIFY_PHONE,
     kind: 'both',
     colorKey: 'indigo',
   },
@@ -255,6 +265,7 @@ export const DEFAULT_CLINIC_DOCTORS: Array<{
     id: 'dr-shahrukh-mohmand',
     name: 'Dr. Shahrukh Mohmand',
     title: 'Surgeon',
+    phone: DEFAULT_NOTIFY_PHONE,
     kind: 'both',
     colorKey: 'teal',
   },
@@ -262,6 +273,7 @@ export const DEFAULT_CLINIC_DOCTORS: Array<{
     id: 'dr-zehra-aslam',
     name: 'Dr. Zehra Aslam',
     title: 'Surgeon',
+    phone: DEFAULT_NOTIFY_PHONE,
     kind: 'both',
     colorKey: 'plum',
   },

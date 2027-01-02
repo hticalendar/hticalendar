@@ -20,13 +20,13 @@ export const E164_REGEX = /^\+[0-9]{6,18}$/;
 export const COUNTRY_REGEX = /^[A-Z]{2}$/;
 export const CASE_ID_REGEX = /^HTI-[A-Z0-9\-]+$/;
 export const MR_NUMBER_REGEX = /^[0-9]{1,8}-[0-9]{4}$/;
-export const MR_SERIES_START = 11938;
+export const MR_SERIES_START = 11946;
 
 export function normalizeMrNumber(raw: string): string {
   return raw.trim().replace(/[\s/]+/g, '-').replace(/-+/g, '-');
 }
 
-/** Suggests the next sequential MR Number formatted like 11938-2026 based on saved records. */
+/** Auto-calculates the next sequential MR Number (starting after 11945 → 11946-YYYY) from saved records. */
 export function getNextMrNumber(
   surgeries: Pick<Surgery, 'mrNumber'>[],
   surgeryDate: string
@@ -37,7 +37,7 @@ export function getNextMrNumber(
   let maxNum = MR_SERIES_START - 1;
   for (const s of surgeries) {
     if (!s.mrNumber) continue;
-    const match = normalizeMrNumber(s.mrNumber).match(/^(\d{1,8})-\d{4}$/);
+    const match = normalizeMrNumber(s.mrNumber).match(/^(\d{1,8})(?:-\d{4})?$/);
     if (match) {
       const n = Number(match[1]);
       if (Number.isFinite(n) && n > maxNum) {
@@ -308,9 +308,211 @@ export function whatsappLink(e164: string): string {
   return `https://wa.me/${e164.replace(/\D/g, '')}`;
 }
 
+export function whatsappTextLink(e164: string, message: string): string {
+  const digits = e164.replace(/\D/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function smsLink(e164: string, message: string): string {
+  const clean = e164.trim();
+  return `sms:${clean}?body=${encodeURIComponent(message)}`;
+}
+
+export type NotifyEventType = 'booked' | 'updated' | 'reminder_2h';
+
+export interface DoctorProcedureDisplayItem {
+  surgeonName: string;
+  procedure: string;
+  isPrimary: boolean;
+}
+
+function stripParens(text: string): string {
+  return text.replace(/\s*\(.*?\)/g, '').trim();
+}
+
+function derivePrimaryProcedure(
+  fullProcedure: string,
+  additionalProcedures: string[]
+): string {
+  const cleanFull = stripParens(fullProcedure);
+  if (!cleanFull || additionalProcedures.length === 0) return cleanFull;
+
+  const extraText = additionalProcedures.map((p) => stripParens(p).toLowerCase()).join(' ');
+  const extraTokens = new Set(
+    extraText
+      .split(/[\s+/&,]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2)
+  );
+
+  const parts = cleanFull
+    .split(/\s*\+\s*/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (parts.length <= 1) return cleanFull;
+
+  const remaining = parts.filter((part) => {
+    const tokens = part
+      .toLowerCase()
+      .split(/[\s/&,]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2);
+    if (tokens.length === 0) return true;
+    // Drop a combined part (like "Chin") if its main keyword is already handled by an additional doctor (like "FUE Chin")
+    return !tokens.every((t) => extraTokens.has(t));
+  });
+
+  return remaining.length > 0 ? remaining.join(' + ') : cleanFull;
+}
+
+/** Always returns the primary doctor and every additional primary doctor, keeping surgery.surgeonName first. */
+export function getAllDoctorProcedureSplits(
+  surgery: Pick<Surgery, 'surgeonName' | 'procedureType' | 'procedureOther' | 'doctorProcedures'>
+): DoctorProcedureDisplayItem[] {
+  const primaryName = (surgery.surgeonName || '').trim();
+  const primaryKey = primaryName.toLowerCase();
+  const fullProcedure = formatProcedureShort(surgery.procedureType, surgery.procedureOther);
+
+  const savedSplits = (surgery.doctorProcedures || [])
+    .filter((dp) => dp.surgeonName.trim() && dp.procedure.trim())
+    .map((dp) => ({
+      surgeonName: dp.surgeonName.trim(),
+      procedure: stripParens(dp.procedure),
+      isPrimary: true,
+    }));
+
+  let result: DoctorProcedureDisplayItem[];
+  if (savedSplits.length === 0) {
+    if (!primaryName) return [];
+    result = [{ surgeonName: primaryName, procedure: stripParens(fullProcedure), isPrimary: true }];
+  } else {
+    const hasMain = savedSplits.some(
+      (s) => Boolean(primaryKey) && s.surgeonName.trim().toLowerCase() === primaryKey
+    );
+    if (hasMain || !primaryName) {
+      result = savedSplits;
+    } else {
+      // Primary doctor wasn't added to doctorProcedures — prepend them with their derived procedure so their name always shows!
+      const derived = derivePrimaryProcedure(
+        fullProcedure,
+        savedSplits.map((s) => s.procedure)
+      );
+      result = [
+        { surgeonName: primaryName, procedure: derived, isPrimary: true },
+        ...savedSplits,
+      ];
+    }
+  }
+
+  return result.sort((a, b) => {
+    const aMain = Boolean(primaryKey) && a.surgeonName.trim().toLowerCase() === primaryKey ? 0 : 1;
+    const bMain = Boolean(primaryKey) && b.surgeonName.trim().toLowerCase() === primaryKey ? 0 : 1;
+    return aMain - bMain;
+  });
+}
+
+/** Calculates exact 2-hour-before reminder time string (e.g. "08:00" → "6:00 AM"). */
+export function getTwoHourReminderTime(startTime: string): string {
+  if (!TIME_REGEX.test(startTime)) return '';
+  const startMin = parseTimeToMinutes(startTime);
+  return formatMinutesTo12h(startMin - 120);
+}
+
+export function buildSurgeryNotificationMessage(
+  surgery: Surgery,
+  eventType: NotifyEventType,
+  clinicName = 'HTI Hair Transplant Clinic'
+): string {
+  const heading =
+    eventType === 'reminder_2h'
+      ? `Reminder (Starting Soon — 2 Hours)`
+      : eventType === 'updated'
+      ? `Schedule Updated / Confirmed`
+      : `New Surgery Appointment`;
+
+  const allDoctors = getAllDoctorProcedureSplits(surgery);
+
+  const lines: string[] = [
+    `*${clinicName}*`,
+    heading,
+    `----------------`,
+  ];
+
+  if (surgery.mrNumber) lines.push(`MR No: ${surgery.mrNumber}`);
+  if (surgery.patientName && surgery.patientName !== 'Booked Slot') {
+    lines.push(`Patient: ${toTitleCaseName(surgery.patientName)}`);
+  }
+  lines.push(`Date: ${surgery.surgeryDate}`);
+  lines.push(`Time: ${formatTimeRange(surgery.startTime, surgery.durationMinutes)} (${formatDuration(surgery.durationMinutes)})`);
+  const reminderTime = getTwoHourReminderTime(surgery.startTime);
+  if (reminderTime && eventType !== 'reminder_2h') {
+    lines.push(`2-Hour Alert: ${reminderTime}`);
+  }
+  lines.push(`Procedure: ${formatProcedureDisplay(surgery.procedureType, surgery.procedureOther)}`);
+
+  if (allDoctors.length > 1) {
+    for (const dp of allDoctors) {
+      lines.push(`• ${dp.procedure} — ${dp.surgeonName}`);
+    }
+  } else if (allDoctors.length === 1) {
+    lines.push(`Primary Surgeon: ${allDoctors[0].surgeonName}`);
+  } else if (surgery.surgeonName) {
+    lines.push(`Primary Surgeon: ${surgery.surgeonName}`);
+  }
+
+  const assistantClean = (surgery.assistantName || '').trim();
+  const assistantAlreadyPrimary = allDoctors.some(
+    (d) => d.surgeonName.trim().toLowerCase() === assistantClean.toLowerCase()
+  );
+  if (allDoctors.length <= 1 && assistantClean && !assistantAlreadyPrimary) {
+    lines.push(`Assistant: ${assistantClean}`);
+  }
+  lines.push(`Status: ${surgery.status}`);
+  if (surgery.graftCount > 0) {
+    lines.push(`Grafts: ${surgery.graftCount.toLocaleString()}`);
+  }
+  lines.push(`Calendar: https://hticalendar.vercel.app`);
+  return lines.join('\n');
+}
+
+export function getSurgeryAssignedDoctorNames(
+  surgery: Pick<Surgery, 'surgeonName' | 'doctorProcedures'>
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const pushUnique = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(clean);
+  };
+  pushUnique(surgery.surgeonName);
+  for (const dp of surgery.doctorProcedures || []) {
+    pushUnique(dp.surgeonName);
+  }
+  return out;
+}
+
 // Conflict Detection Engine (Double-Booking Prevention)
 function normalizePersonName(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function getAllPrimaryDoctorKeys(item: {
+  surgeonName: string;
+  doctorProcedures?: { surgeonName: string; procedure: string }[];
+}): Set<string> {
+  const set = new Set<string>();
+  const primary = normalizePersonName(item.surgeonName);
+  if (primary) set.add(primary);
+  for (const dp of item.doctorProcedures || []) {
+    const n = normalizePersonName(dp.surgeonName);
+    if (n) set.add(n);
+  }
+  return set;
 }
 
 export function timeWindowsOverlap(
@@ -334,6 +536,7 @@ export function detectConflicts(
     durationMinutes: number;
     surgeonName: string;
     assistantName: string;
+    doctorProcedures?: { surgeonName: string; procedure: string }[];
     status?: string;
   },
   allSurgeries: Surgery[]
@@ -342,7 +545,7 @@ export function detectConflicts(
     return [];
   }
 
-  const candSurgeon = normalizePersonName(candidate.surgeonName);
+  const candDoctors = getAllPrimaryDoctorKeys(candidate);
   const candAssistant = normalizePersonName(candidate.assistantName);
   const conflicts: SurgeryConflict[] = [];
 
@@ -354,14 +557,21 @@ export function detectConflicts(
       continue;
     }
 
-    const otherSurgeon = normalizePersonName(s.surgeonName);
+    const otherDoctors = getAllPrimaryDoctorKeys(s);
     const otherAssistant = normalizePersonName(s.assistantName);
     const reasons: ('Surgeon' | 'Assistant' | 'Time slot')[] = [];
 
-    if (candSurgeon && (candSurgeon === otherSurgeon || candSurgeon === otherAssistant)) {
+    let surgeonOverlap = false;
+    for (const d of candDoctors) {
+      if (otherDoctors.has(d) || (otherAssistant && d === otherAssistant)) {
+        surgeonOverlap = true;
+        break;
+      }
+    }
+    if (surgeonOverlap) {
       reasons.push('Surgeon');
     }
-    if (candAssistant && (candAssistant === otherSurgeon || candAssistant === otherAssistant)) {
+    if (candAssistant && (otherDoctors.has(candAssistant) || candAssistant === otherAssistant)) {
       reasons.push('Assistant');
     }
 

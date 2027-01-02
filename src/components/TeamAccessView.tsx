@@ -1,18 +1,32 @@
 import { useState } from 'react';
-import { ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import { Check, Pencil, Phone, ShieldCheck, Trash2, UserPlus, X } from 'lucide-react';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   STAFF_ROLES,
   type StaffMember,
   type StaffRole,
 } from '../types/clinic';
-import { EMAIL_REGEX, LIMITS, normalizeEmail } from '../lib/validation';
+import {
+  EMAIL_REGEX,
+  LIMITS,
+  formatPhonePretty,
+  normalizeEmail,
+  normalizePhoneToE164,
+} from '../lib/validation';
 
 interface TeamAccessViewProps {
   staff: StaffMember[];
   currentUserEmail: string;
-  onAddStaff: (payload: { email: string; name: string; role: StaffRole }) => Promise<void>;
-  onUpdateStaff: (member: StaffMember, patch: { role?: StaffRole; active?: boolean }) => Promise<void>;
+  onAddStaff: (payload: {
+    email: string;
+    name: string;
+    phone?: string;
+    role: StaffRole;
+  }) => Promise<void>;
+  onUpdateStaff: (
+    member: StaffMember,
+    patch: { role?: StaffRole; active?: boolean; phone?: string }
+  ) => Promise<void>;
   onDeleteStaff: (member: StaffMember) => Promise<void>;
 }
 
@@ -25,10 +39,15 @@ export function TeamAccessView({
 }: TeamAccessViewProps) {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
   const [role, setRole] = useState<StaffRole>('editor');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingDeleteEmail, setPendingDeleteEmail] = useState<string | null>(null);
+  const [editingPhoneEmail, setEditingPhoneEmail] = useState<string | null>(null);
+  const [editingPhoneVal, setEditingPhoneVal] = useState('');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [savingPhone, setSavingPhone] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,20 +66,55 @@ export function TeamAccessView({
       return;
     }
 
+    let normalizedPhone = '';
+    if (phone.trim()) {
+      const parsed = normalizePhoneToE164(phone.trim(), 'PK');
+      if (!parsed.valid) {
+        setError('Enter a valid phone number (e.g. 03001234567 or +923001234567).');
+        return;
+      }
+      normalizedPhone = parsed.e164;
+    }
+
     setSaving(true);
     try {
       await onAddStaff({
         email: cleanEmail,
         name: name.trim().slice(0, LIMITS.staffNameMax),
+        phone: normalizedPhone,
         role,
       });
       setEmail('');
       setName('');
+      setPhone('');
       setRole('editor');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to authorize Gmail account.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveInlinePhone = async (member: StaffMember) => {
+    setPhoneError(null);
+    let nextPhone = '';
+    if (editingPhoneVal.trim()) {
+      const parsed = normalizePhoneToE164(editingPhoneVal.trim(), 'PK');
+      if (!parsed.valid) {
+        setPhoneError('Enter a valid phone number (e.g. +923001234567).');
+        return;
+      }
+      nextPhone = parsed.e164;
+    }
+    setSavingPhone(true);
+    try {
+      await onUpdateStaff(member, { phone: nextPhone });
+      setEditingPhoneEmail(null);
+      setEditingPhoneVal('');
+    } catch (err) {
+      setPhoneError(err instanceof Error ? err.message : 'Unable to save phone number.');
+    } finally {
+      setSavingPhone(false);
     }
   };
 
@@ -83,6 +137,7 @@ export function TeamAccessView({
               <thead>
                 <tr className="border-b border-[#EDF0F4] text-xs font-medium text-[#586276]">
                   <th className="px-5 py-3">Staff Member</th>
+                  <th className="px-3 py-3">WhatsApp / Phone</th>
                   <th className="px-3 py-3">Permission Role</th>
                   <th className="px-3 py-3">Access</th>
                   <th className="px-5 py-3 text-right">Actions</th>
@@ -100,6 +155,80 @@ export function TeamAccessView({
                           {isSelf && <span className="text-[11px] text-[#7B8599] font-normal">(you)</span>}
                         </div>
                         <div className="font-mono text-[#586276]">{m.email}</div>
+                      </td>
+
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        {editingPhoneEmail === m.email ? (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="tel"
+                                value={editingPhoneVal}
+                                onChange={(e) => setEditingPhoneVal(e.target.value)}
+                                placeholder="+923001234567"
+                                className="w-36 px-2 py-1 text-xs font-mono bg-white border border-[#232C8A] rounded-md focus:outline-none"
+                                autoFocus
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleSaveInlinePhone(m);
+                                  }
+                                  if (e.key === 'Escape') {
+                                    setEditingPhoneEmail(null);
+                                    setPhoneError(null);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                disabled={savingPhone}
+                                onClick={() => void handleSaveInlinePhone(m)}
+                                className="p-1 rounded bg-[#15803D] text-white hover:bg-[#166534] disabled:opacity-60"
+                                title="Save phone"
+                              >
+                                <Check className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingPhoneEmail(null);
+                                  setPhoneError(null);
+                                }}
+                                className="p-1 rounded bg-[#EDF0F4] text-[#586276] hover:bg-[#DCE2EA]"
+                                title="Cancel"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {phoneError && (
+                              <div className="text-[10.5px] text-[#991B1B]">{phoneError}</div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1.5">
+                            {m.phone ? (
+                              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#0A2F7C] font-semibold">
+                                <Phone className="w-3 h-3 shrink-0" />
+                                {formatPhonePretty(m.phone, 'PK')}
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#94A3B8]">Not added</span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPhoneError(null);
+                                setEditingPhoneEmail(m.email);
+                                setEditingPhoneVal(m.phone || '');
+                              }}
+                              className="p-1 rounded text-[#586276] hover:text-[#232C8A] hover:bg-[#EEF1FC]"
+                              title={`Edit phone for ${m.name}`}
+                              aria-label={`Edit phone for ${m.name}`}
+                            >
+                              <Pencil className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                       </td>
 
                       <td className="px-3 py-3">
@@ -222,6 +351,23 @@ export function TeamAccessView({
               placeholder="e.g. Dr. Humayun"
               className="w-full px-3 py-2 text-sm bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[#334155] mb-1.5">
+              WhatsApp / Phone Number
+            </label>
+            <input
+              type="tel"
+              value={phone}
+              maxLength={20}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="e.g. +923001234567 or 03001234567"
+              className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#D5DBE5] rounded-lg focus:outline-none focus:border-[#232C8A]"
+            />
+            <p className="text-[11px] text-[#7B8599] mt-1">
+              Receives surgery booking, update & 2-hour alert links.
+            </p>
           </div>
 
           <div>
