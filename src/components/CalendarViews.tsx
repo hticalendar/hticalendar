@@ -25,7 +25,6 @@ import {
   formatTime12h,
   formatTimeRange,
   getAllDoctorProcedureSplits,
-  layoutDaySurgeries,
 } from '../lib/validation';
 
 interface CalendarViewsProps {
@@ -1117,7 +1116,12 @@ export function CalendarViews({
                 {weekDays.map((day) => {
                   const dateStr = format(day, 'yyyy-MM-dd');
                   const dayCases = surgeriesByDate.get(dateStr) || [];
-                  const positioned = layoutDaySurgeries(dayCases);
+                  const positioned = dayCases.map((s, idx) => {
+                    const [hStr, mStr] = (s.startTime || '09:00').split(':');
+                    const startMin = (Number(hStr) || 0) * 60 + (Number(mStr) || 0);
+                    const endMin = startMin + Math.max(30, s.durationMinutes);
+                    return { surgery: s, startMin, endMin, lane: idx, totalLanes: dayCases.length };
+                  });
                   const isDropTarget = dragOverDate === dateStr;
 
                   return (
@@ -1278,6 +1282,8 @@ export function CalendarViews({
   const mobileGridHeight = hours.length * MOBILE_HOUR_HEIGHT;
   const mobileTimelineMinWidth =
     dayCases.length >= 4 ? `${50 + dayCases.length * 114}px` : undefined;
+  const desktopTimelineMinWidth =
+    dayCases.length >= 4 ? `${96 + dayCases.length * 220}px` : undefined;
 
   return (
     <div className="bg-white border border-[#C9DAF0] rounded-3xl overflow-hidden shadow-[0_8px_28px_rgba(11,53,138,0.09)]">
@@ -1467,8 +1473,11 @@ export function CalendarViews({
       </div>
 
       {/* DESKTOP / TABLET DAY VIEW */}
-      <div className="hidden md:block">
-        <div className="grid grid-cols-[88px_minmax(0,1fr)]" style={{ height: gridHeight }}>
+      <div className="hidden md:block overflow-x-auto">
+        <div
+          className="grid grid-cols-[96px_minmax(0,1fr)]"
+          style={{ height: gridHeight, minWidth: desktopTimelineMinWidth }}
+        >
           <div className="relative bg-[#EFF5FC] border-r border-[#DCE7F6]">
             {hours.map((hour, idx) => (
               <div
